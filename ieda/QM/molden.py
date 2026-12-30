@@ -62,6 +62,7 @@ class Molden:
 	def __init__(self):
 		self.title:str = ""
 		self.name_file:str = ""
+		self.path:str = ""
 		self.atoms:list = []
 		self.GTOs:list = []
 		self.MOs:list = []
@@ -72,6 +73,7 @@ class Molden:
 		self.name = name
 	
 	def read_file(self, path:str) -> None:
+		self.path = path
 		self.name = path.split("/")[-1].split(".")[-2]
 		"""with open(path, "r") as file:
 			molden_text = file.read()"""

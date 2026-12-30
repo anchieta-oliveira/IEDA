@@ -122,6 +122,7 @@ class Pipeline:
 				Path to the quantum mechanics output file (e.g., MOPAC output, Molden file, ORCA output).
 			smatrix: str
 				Path to the overlap matrix file (optional, default is an empty string).
+				If it is not given with a Molden file, S is calculated from the Molden file.
 			out: str
 				Path to the output directory where the results will be saved (default is 'IED_out_').
 			out_format: str
@@ -235,6 +236,7 @@ class Pipeline:
 				Path to the quantum mechanics output file (e.g., MOPAC output, Molden file, ORCA output).
 			smatrix: str
 				Path to the overlap matrix file (optional, default is an empty string).
+				If it is not given with a Molden file, S is calculated from the Molden file.
 		Returns:
 		--------
 			None

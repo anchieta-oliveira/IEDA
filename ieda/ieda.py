@@ -12,6 +12,7 @@ from collections import defaultdict
 import matplotlib.colors as mcolors
 from ieda.MOL.selection import Selection
 from ieda.QM.overlap_matrix import OverlapMatrix
+from ieda.QM.overlap_from_molden import overlap_from_molden
 ###############################################################################
 
 # License
@@ -54,6 +55,33 @@ class IEDA:
         return result
     
 
+    def __get_molden_s_matrix(self, molden, Smatrix):
+        """
+        Return the S matrix given by the user or, if there is none, compute it from the Molden file.
+
+        Molden files differ on whether the contraction coefficients already contain the
+        primitive normalisation (xtb does, the Molden convention does not). Atomic orbitals
+        are normalised, so the right case is the one with diag(S) = 1.
+        """
+        matrix = getattr(Smatrix, "matrix", [])
+        if len(matrix) > 0:
+            return matrix
+
+        hint = "Provide the overlap matrix file (smatrix)."
+        if not molden.path:
+            raise ValueError(f"Cannot compute the S matrix: the Molden object was not read from a file. {hint}")
+
+        logging.info("S matrix not provided. Calculating it from the Molden file...")
+        for include_normalization in (True, False):
+            try:
+                s_matrix = overlap_from_molden(molden.path, coefficients_include_normalization=include_normalization)
+            except ValueError as error:
+                raise ValueError(f"Cannot compute the S matrix from '{molden.path}': {error} {hint}") from error
+            if np.allclose(np.diag(s_matrix), 1.0, rtol=0, atol=1e-3):
+                return s_matrix
+        raise ValueError(f"The S matrix computed from '{molden.path}' does not have a unit diagonal. {hint}")
+
+
     def two_sel(self, sel_a:str, sel_b:str,
                 pdb:PDB=PDB, aux=None, 
                 molden=None, orca_out=None, 
@@ -84,14 +112,9 @@ class IEDA:
             logging.info(f"Nº AO index: {len(ao_atomindex)}")
             logging.info(f"Nº MOs: {len(MOs[0].coefficients)}")
             
-            del molden
-            if len(Smatrix.matrix) > 0:
-                s_matrix = Smatrix.matrix
-                logging.info(f"Matrix S: {len(s_matrix)}")
-            else:
-                n = len(MOs[0].coefficients)
-                s_matrix = [[0] * n for _ in range(n)]
-            del Smatrix
+            s_matrix = self.__get_molden_s_matrix(molden=molden, Smatrix=Smatrix)
+            logging.info(f"Matrix S: {len(s_matrix)}")
+            del molden, Smatrix
 
         elif orca_out != None:
             MOs = orca_out.MOs
@@ -140,6 +163,7 @@ class IEDA:
             OrcaOutput object containing molecular orbital information. Default is None.
         Smatrix : OverlapMatrix object, optional
             OverlapMatrix object containing overlap matrix information. Default is an empty OverlapMatrix.
+            With molden, an empty matrix is replaced by the one computed from the Molden file.
         path_out : str, optional
             Path to save the output files. Default is an empty string.
         out_format : str, optional
@@ -189,15 +213,9 @@ class IEDA:
             logging.info(f"Nº AO inex: {len(ao_atomindex)}")
             logging.info(f"Nº MOs: {len(MOs[0].coefficients)}")
             
-            del molden
-            if len(Smatrix.matrix) > 0:
-                s_matrix = Smatrix.matrix
-                logging.info(f"Matrix S: {len(s_matrix)}")
-
-            else:
-                n = len(MOs[0].coefficients)
-                s_matrix = [[0] * n for _ in range(n)]
-            del Smatrix
+            s_matrix = self.__get_molden_s_matrix(molden=molden, Smatrix=Smatrix)
+            logging.info(f"Matrix S: {len(s_matrix)}")
+            del molden, Smatrix
 
         elif orca_out != None:
             MOs = orca_out.MOs
