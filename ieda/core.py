@@ -190,51 +190,6 @@ def matrix_intermolecular_eletron_density_numba(ats: np.array, ao_atomindex: np.
 
 
 
-@numba.njit(cache=True,  parallel=True, fastmath=True)
-def two_selection_type_ao(ao_ids_a:np.array, ao_ids_b:np.array, mo_coefficients:np.array, s_matrix:np.array) -> float:
-    """
-    Calculate intermolecular electron density contributions for two selections of atomic orbitals (AOs).
-    This function computes the product of molecular orbital coefficients and overlap matrix elements
-    for all combinations of AOs from two selections, returning a filtered array of significant contributions.
-
-    Parameters
-    ----------
-    ao_ids_a : np.array
-        Array of indices for the first selection of atomic orbitals (AOs).
-    ao_ids_b : np.array
-        Array of indices for the second selection of atomic orbitals (AOs).
-    mo_coefficients : np.array
-        2D array where each row corresponds to the coefficients of a molecular orbital (MO).
-    s_matrix : np.array
-        Overlap matrix between atomic orbitals (AOs).
-    Returns
-    -------
-    np.array
-        A 2D numpy array where each row contains:
-        - MO index
-        - Product of MO coefficients and overlap matrix element
-        - AO index from the first selection
-        - AO index from the second selection
-    Notes
-    -----
-    - This function is optimized using Numba for parallel execution.
-    - Only contributions with a product greater than 1e-4 are included in the output.
-    """
-
-    resul = np.zeros((ao_ids_a.size * ao_ids_b.size * mo_coefficients.shape[0], 4))
-    count = 0
-    for i in numba.prange(mo_coefficients.shape[0]):
-        mo = mo_coefficients[i]
-        for ci in ao_ids_a:
-            for cj in ao_ids_b:
-                po = 2*(mo[ci] * mo[cj] * s_matrix[ci, cj])
-                resul[count] = np.array([i, po, ci, cj])
-                count += 1
-
-    resul = resul[resul[:, 1] > 1e-4]
-    return resul
-
-
 # IEDA GPU  implementation
 @cuda.jit(fastmath=True, cache=True)
 def __kernel_ieda_two_sel(ao_ids_a, ao_ids_b, mo_coeffs, s_matrix, out_mulliken, out_bader):
