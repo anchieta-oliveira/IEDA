@@ -356,8 +356,11 @@ class PDB(Mol):
 					
 					residue_index = int(line[22:26].strip())
 					resseq.append(residue_index)
-					if i > 0 and residue_index != resseq[i-1]:  
+					# A residue is a chain, a number and an insertion code
+					residue_key = (chain, residue_index, line[26].strip())
+					if i > 0 and residue_key != last_residue_key:
 						rinid += 1
+					last_residue_key = residue_key
 
 					resinid.append(rinid)
 
