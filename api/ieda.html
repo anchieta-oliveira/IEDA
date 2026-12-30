@@ -874,27 +874,28 @@ of the atoms based on the interaction values. It allows for various filtering op
 :type molden: Molden object, optional
 :param orca_out: OrcaOutput object containing molecular orbital information. Default is None.
 :type orca_out: OrcaOutput object, optional
-:param Smatrix: OverlapMatrix object containing overlap matrix information. Default is an empty OverlapMatrix.
-:type Smatrix: OverlapMatrix object, optional
-:param path_out: Path to save the output files. Default is an empty string.
-:type path_out: str, optional
-:param out_format: Output file format, either ‘npy’ or ‘json’. Default is an empty string.
-:type out_format: str, optional
-:param gpu: Whether to use GPU acceleration. Default is False.
-:type gpu: bool, optional
-:param gpu_id: GPU device ID to use if GPU acceleration is enabled. Default is 0.
-:type gpu_id: int, optional
-:param write: Whether to write the output files. Default is False.
-:type write: bool, optional</p>
+:param Smatrix: OverlapMatrix object containing overlap matrix information. Default is an empty OverlapMatrix.</p>
+<blockquote>
+<div><p>With molden, an empty matrix is replaced by the one computed from the Molden file.</p>
+</div></blockquote>
 <dl class="field-list simple">
-<dt class="field-odd">Returns<span class="colon">:</span></dt>
-<dd class="field-odd"><p>A tuple containing the Mulliken and Bader IED matrices.</p>
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>path_out</strong> (<em>str</em><em>, </em><em>optional</em>) – Path to save the output files. Default is an empty string.</p></li>
+<li><p><strong>out_format</strong> (<em>str</em><em>, </em><em>optional</em>) – Output file format, either ‘npy’ or ‘json’. Default is an empty string.</p></li>
+<li><p><strong>gpu</strong> (<em>bool</em><em>, </em><em>optional</em>) – Whether to use GPU acceleration. Default is False.</p></li>
+<li><p><strong>gpu_id</strong> (<em>int</em><em>, </em><em>optional</em>) – GPU device ID to use if GPU acceleration is enabled. Default is 0.</p></li>
+<li><p><strong>write</strong> (<em>bool</em><em>, </em><em>optional</em>) – Whether to write the output files. Default is False.</p></li>
+</ul>
 </dd>
-<dt class="field-even">Return type<span class="colon">:</span></dt>
-<dd class="field-even"><p>tuple</p>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>A tuple containing the Mulliken and Bader IED matrices.</p>
 </dd>
-<dt class="field-odd">Raises<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>ValueError</strong> – If no molecular orbital data source is provided.</p>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>tuple</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>ValueError</strong> – If no molecular orbital data source is provided.</p>
 </dd>
 </dl>
 <p class="rubric">Notes</p>
@@ -1284,7 +1285,8 @@ Parameters:
 </dd>
 <dt>qm: str</dt><dd><p>Path to the quantum mechanics output file (e.g., MOPAC output, Molden file, ORCA output).</p>
 </dd>
-<dt>smatrix: str</dt><dd><p>Path to the overlap matrix file (optional, default is an empty string).</p>
+<dt>smatrix: str</dt><dd><p>Path to the overlap matrix file (optional, default is an empty string).
+If it is not given with a Molden file, S is calculated from the Molden file.</p>
 </dd>
 <dt>out: str</dt><dd><p>Path to the output directory where the results will be saved (default is ‘<a href="#id9"><span class="problematic" id="id10">IED_out_</span></a>’).</p>
 </dd>
@@ -1457,7 +1459,8 @@ Parameters:
 </dd>
 <dt>qm: str</dt><dd><p>Path to the quantum mechanics output file (e.g., MOPAC output, Molden file, ORCA output).</p>
 </dd>
-<dt>smatrix: str</dt><dd><p>Path to the overlap matrix file (optional, default is an empty string).</p>
+<dt>smatrix: str</dt><dd><p>Path to the overlap matrix file (optional, default is an empty string).
+If it is not given with a Molden file, S is calculated from the Molden file.</p>
 </dd>
 </dl>
 </div></blockquote>
@@ -1564,27 +1567,28 @@ of the atoms based on the interaction values. It allows for various filtering op
 :type molden: Molden object, optional
 :param orca_out: OrcaOutput object containing molecular orbital information. Default is None.
 :type orca_out: OrcaOutput object, optional
-:param Smatrix: OverlapMatrix object containing overlap matrix information. Default is an empty OverlapMatrix.
-:type Smatrix: OverlapMatrix object, optional
-:param path_out: Path to save the output files. Default is an empty string.
-:type path_out: str, optional
-:param out_format: Output file format, either ‘npy’ or ‘json’. Default is an empty string.
-:type out_format: str, optional
-:param gpu: Whether to use GPU acceleration. Default is False.
-:type gpu: bool, optional
-:param gpu_id: GPU device ID to use if GPU acceleration is enabled. Default is 0.
-:type gpu_id: int, optional
-:param write: Whether to write the output files. Default is False.
-:type write: bool, optional</p>
+:param Smatrix: OverlapMatrix object containing overlap matrix information. Default is an empty OverlapMatrix.</p>
+<blockquote>
+<div><p>With molden, an empty matrix is replaced by the one computed from the Molden file.</p>
+</div></blockquote>
 <dl class="field-list simple">
-<dt class="field-odd">Returns<span class="colon">:</span></dt>
-<dd class="field-odd"><p>A tuple containing the Mulliken and Bader IED matrices.</p>
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>path_out</strong> (<em>str</em><em>, </em><em>optional</em>) – Path to save the output files. Default is an empty string.</p></li>
+<li><p><strong>out_format</strong> (<em>str</em><em>, </em><em>optional</em>) – Output file format, either ‘npy’ or ‘json’. Default is an empty string.</p></li>
+<li><p><strong>gpu</strong> (<em>bool</em><em>, </em><em>optional</em>) – Whether to use GPU acceleration. Default is False.</p></li>
+<li><p><strong>gpu_id</strong> (<em>int</em><em>, </em><em>optional</em>) – GPU device ID to use if GPU acceleration is enabled. Default is 0.</p></li>
+<li><p><strong>write</strong> (<em>bool</em><em>, </em><em>optional</em>) – Whether to write the output files. Default is False.</p></li>
+</ul>
 </dd>
-<dt class="field-even">Return type<span class="colon">:</span></dt>
-<dd class="field-even"><p>tuple</p>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>A tuple containing the Mulliken and Bader IED matrices.</p>
 </dd>
-<dt class="field-odd">Raises<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>ValueError</strong> – If no molecular orbital data source is provided.</p>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>tuple</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>ValueError</strong> – If no molecular orbital data source is provided.</p>
 </dd>
 </dl>
 <p class="rubric">Notes</p>
