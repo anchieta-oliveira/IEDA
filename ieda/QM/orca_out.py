@@ -300,7 +300,7 @@ class OrcaOut:
 							self.MOs[mo_id].energy = float(v)
 						elif lin == -1:
 							mo_id = (6*b) + i 
-							self.MOs[mo_id].occupation = int(float(v))
+							self.MOs[mo_id].occupation = float(v)
 
 						elif lin >= 0:
 							if i == 0:

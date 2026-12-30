@@ -11,6 +11,7 @@ import matplotlib.pyplot as plt
 from collections import defaultdict
 import matplotlib.colors as mcolors
 from ieda.MOL.selection import Selection
+from ieda.QM.MO import MIN_OCCUPATION
 from ieda.QM.overlap_matrix import OverlapMatrix
 from ieda.QM.overlap_from_molden import overlap_from_molden
 ###############################################################################
@@ -43,6 +44,48 @@ class IEDA:
                 logging.info(f"HOMO: {i-1} LUMO: {i}")
                 return i-1, i
         return len(MOs)-1, len(MOs)
+
+
+    def __occupied_coefficients(self, MOs) -> np.ndarray:
+        """
+        Coefficients of the MOs with occupation > MIN_OCCUPATION, weighted by occupation.
+
+        Every such MO is used, whatever its position in the list and its spin.
+        Returns float32, shape (n_mos, n_ao). See __weight_by_occupation.
+        """
+        self.__get_index_homo_lumo(MOs=MOs) # Only for the log, it does not select the MOs
+        occupations = np.array([mo.occupation for mo in MOs], dtype=np.float64)
+        selected = np.flatnonzero(occupations > MIN_OCCUPATION)
+        if selected.size == 0:
+            raise ValueError("No molecular orbital with occupation greater than zero.")
+        mo_coefficients = np.asarray([MOs[i].coefficients for i in selected], dtype=np.float32)
+        return self.__weight_by_occupation(mo_coefficients, occupations[selected])
+
+
+    def __weight_by_occupation(self, mo_coefficients:np.ndarray, occupations:np.ndarray) -> np.ndarray:
+        """
+        Scale each MO by sqrt(n_i/2), so that the factor 2 of the kernels becomes n_i.
+
+        mo_coefficients has shape (n_mos, n_ao) and occupations, in electrons, shape (n_mos,).
+        The dtype of mo_coefficients is kept and the input is never modified. If all
+        scales are exactly 1 (n_i = 2) the input array itself is returned.
+        """
+        logging.info(f"MOs included: {occupations.size}, sum of occupations (electrons): {occupations.sum():.6f}")
+
+        deviation = np.minimum(np.abs(occupations), np.abs(occupations - 2.0))
+        fractional = deviation > 1e-6
+        if fractional.any():
+            worst = np.argmax(deviation)
+            logging.warning(
+                f"{np.count_nonzero(fractional)} included MOs have an occupation other than 0 or 2. "
+                f"Largest fraction: occupation {occupations[worst]:.8f} "
+                f"({deviation[worst]:.8f} away from 0 or 2). Each MO is weighted by its occupation."
+            )
+
+        scale = np.sqrt(occupations / 2.0).astype(mo_coefficients.dtype)
+        if np.all(scale == 1):
+            return mo_coefficients
+        return mo_coefficients * scale[:, np.newaxis]
 
 
     def __arrays_to_nested_dict(self, matrix, ats):
@@ -92,25 +135,28 @@ class IEDA:
         """
         Calculate the Mulliken intermolecular electron density (IED) between two atom selections.
 
+        sum_i n_i sum_ab C[i,a] C[i,b] S[a,b], with a in the AOs of sel_a, b in the AOs of
+        sel_b and n_i the occupation (electrons) of MO i, over every MO with n_i > 1e-8.
         Returns one float, on CPU and GPU.
         """
         if aux != None:
             if aux.ieda_mo_coefficients is not None:
                 mo_coefficients = aux.ieda_mo_coefficients
+                occupations = getattr(aux, "ieda_mo_occupations", None)
+                if occupations is not None: # Without them, the MOs are taken as doubly occupied
+                    mo_coefficients = self.__weight_by_occupation(mo_coefficients, occupations)
                 ao_atomindex = aux.ao_atomindex
                 s_matrix = aux.ieda_s_matrix
             else:
                 MOs = aux.get_MOs_objs()
-                id_list_homo, id_list_lumo = self.__get_index_homo_lumo(MOs=MOs)
-                mo_coefficients = np.asarray([mo.coefficients for mo in MOs[:id_list_homo+1]], dtype=np.float32)
+                mo_coefficients = self.__occupied_coefficients(MOs)
                 ao_atomindex = aux.ao_atomindex
                 s_matrix = aux.get_S_objs(dtype=np.float32).matrix
             del aux
             
         elif molden != None:
             MOs = molden.MOs
-            id_list_homo, id_list_lumo =  self.__get_index_homo_lumo(MOs=MOs)
-            mo_coefficients = np.asarray([mo.coefficients for mo in MOs[:id_list_homo+1]], dtype=np.float32)
+            mo_coefficients = self.__occupied_coefficients(MOs)
             ao_atomindex = molden.get_ao_atomindex() 
             
             logging.info(f"Nº AO index: {len(ao_atomindex)}")
@@ -122,8 +168,7 @@ class IEDA:
 
         elif orca_out != None:
             MOs = orca_out.MOs
-            id_list_homo, id_list_lumo = self.__get_index_homo_lumo(MOs=MOs)
-            mo_coefficients = np.asarray([mo.coefficients for mo in MOs[:id_list_homo+1]], dtype=np.float32)
+            mo_coefficients = self.__occupied_coefficients(MOs)
             ao_atomindex = orca_out.ao_atomindex + 1 # ORCA usa índice 0; o código espera 1
             s_matrix = orca_out.overlap_matrix
 
@@ -181,8 +226,9 @@ class IEDA:
         Returns
         -------
         np.ndarray
-            Mulliken IED matrix, 2 sum_m sum_ab C[m,a] C[m,b] S[a,b] over the occupied MOs m and
-            the AOs a of atom i and b of atom j. Shape (n_atoms, n_atoms), same for CPU and GPU.
+            Mulliken IED matrix, sum_m n_m sum_ab C[m,a] C[m,b] S[a,b] over the MOs m with
+            occupation n_m > 1e-8 (both spins) and the AOs a of atom i and b of atom j.
+            Shape (n_atoms, n_atoms), same for CPU and GPU.
             float32 for float32 MO coefficients, float64 otherwise. The written file is named
             '<path_out>_matrix_IED_mulliken.<out_format>'.
         Raises  
@@ -201,20 +247,21 @@ class IEDA:
         if aux != None:
             if aux.ieda_mo_coefficients is not None:
                 mo_coefficients = aux.ieda_mo_coefficients
+                occupations = getattr(aux, "ieda_mo_occupations", None)
+                if occupations is not None: # Without them, the MOs are taken as doubly occupied
+                    mo_coefficients = self.__weight_by_occupation(mo_coefficients, occupations)
                 ao_atomindex = aux.ao_atomindex
                 s_matrix = aux.ieda_s_matrix
             else:
                 MOs = aux.get_MOs_objs()
-                id_list_homo, id_list_lumo = self.__get_index_homo_lumo(MOs=MOs)
-                mo_coefficients = np.asarray([mo.coefficients for mo in MOs[:id_list_homo+1]], dtype=np.float32)
+                mo_coefficients = self.__occupied_coefficients(MOs)
                 ao_atomindex = np.array(aux.ao_atomindex)
                 s_matrix = aux.get_S_objs(dtype=np.float32).matrix
             del aux
             
         elif molden != None:
             MOs = molden.MOs
-            id_list_homo, id_list_lumo =  self.__get_index_homo_lumo(MOs=MOs)
-            mo_coefficients = np.asarray([mo.coefficients for mo in MOs[:id_list_homo+1]], dtype=np.float32)
+            mo_coefficients = self.__occupied_coefficients(MOs)
             ao_atomindex = np.array(molden.get_ao_atomindex())
             
             logging.info(f"Nº AO inex: {len(ao_atomindex)}")
@@ -226,8 +273,7 @@ class IEDA:
 
         elif orca_out != None:
             MOs = orca_out.MOs
-            id_list_homo, id_list_lumo = self.__get_index_homo_lumo(MOs=MOs)
-            mo_coefficients = np.asarray([mo.coefficients for mo in MOs[:id_list_homo+1]], dtype=np.float32)
+            mo_coefficients = self.__occupied_coefficients(MOs)
             ao_atomindex = orca_out.ao_atomindex + 1 # ORCA usa índice 0; o código espera 1
             s_matrix = orca_out.overlap_matrix
 

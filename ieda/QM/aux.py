@@ -1,7 +1,7 @@
 # Imports
 ###############################################################################
 import numpy as np
-from ieda.QM.MO import MO
+from ieda.QM.MO import MO, MIN_OCCUPATION
 from ieda.QM.GTO import GTO
 from ieda.MOL.atom import Atom
 from ieda.core import iter_text_file
@@ -80,6 +80,7 @@ class AUX:
 		self.density_matrix: list = []
 		self.lmo_energy_levels:list = []
 		self.ieda_mo_coefficients = None
+		self.ieda_mo_occupations = None
 		self.ieda_s_matrix = None
 
 	
@@ -305,7 +306,11 @@ class AUX:
 		"""Read only the MOPAC data required for an IED matrix.
 
 		The AUX layout writes MO vectors before occupations. A first streaming pass
-		finds the occupied-MO count; a second pass fills only those vectors.
+		reads the occupations; a second pass fills only the vectors of the MOs with
+		occupation > MIN_OCCUPATION, at any position.
+
+		Sets ieda_mo_coefficients, shape (n_mos, n_ao), dtype `dtype`, not weighted,
+		and ieda_mo_occupations, shape (n_mos,), float64, in electrons.
 		"""
 		self.name = path.split("/")[-1].split(".")[-2]
 		n_ao = 0
@@ -328,10 +333,11 @@ class AUX:
 		if n_ao == 0 or not occupancies:
 			raise ValueError("AUX file is missing AO or molecular-orbital data.")
 
-		n_occupied = next(
-			(index for index, occupation in enumerate(occupancies) if occupation == 0),
-			len(occupancies),
-		)
+		occupancies = np.array(occupancies, dtype=np.float64)
+		occupied = occupancies > MIN_OCCUPATION
+		row_of_mo = np.cumsum(occupied) - 1
+		self.ieda_mo_occupations = occupancies[occupied]
+		n_occupied = self.ieda_mo_occupations.size
 		self.ao_atomindex = np.empty(n_ao, dtype=np.int32)
 		self.ieda_s_matrix = np.zeros((n_ao, n_ao), dtype=dtype)
 		self.ieda_mo_coefficients = np.empty((n_occupied, n_ao), dtype=dtype)
@@ -341,6 +347,7 @@ class AUX:
 		overlap_row = 0
 		overlap_column = 0
 		mo_index = 0
+		n_filled = 0
 		for line in iter_text_file(path):
 			if "AO_ATOMINDEX" in line:
 				section = "ao"
@@ -369,11 +376,14 @@ class AUX:
 					if overlap_column > overlap_row:
 						overlap_row += 1
 						overlap_column = 0
-				elif section == "mo" and mo_index < self.ieda_mo_coefficients.size:
-					self.ieda_mo_coefficients.flat[mo_index] = dtype(value)
+				elif section == "mo":
+					mo, ao = divmod(mo_index, n_ao)
+					if mo < occupied.size and occupied[mo]:
+						self.ieda_mo_coefficients[row_of_mo[mo], ao] = dtype(value)
+						n_filled += 1
 					mo_index += 1
 
-		if ao_index != n_ao or overlap_row != n_ao or mo_index != self.ieda_mo_coefficients.size:
+		if ao_index != n_ao or overlap_row != n_ao or n_filled != self.ieda_mo_coefficients.size:
 			raise ValueError("AUX file has incomplete IED matrix data.")
 
 		

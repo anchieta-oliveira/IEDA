@@ -21,6 +21,11 @@ E-mail address: anchieta.oliveira@biof.ufrj.br
 This project is licensed under the MIT License.
 '''
 
+# Constants
+###############################################################################
+# MOs with occupation (electrons) above this value enter the IED sum.
+MIN_OCCUPATION = 1e-8
+
 # Classes
 ###############################################################################
 class MO: 
