@@ -89,7 +89,11 @@ class IEDA:
                 gpu:bool=False, 
                 gpu_id:int = 0
         ) -> float:
-        
+        """
+        Calculate the Mulliken intermolecular electron density (IED) between two atom selections.
+
+        Returns one float, on CPU and GPU.
+        """
         if aux != None:
             if aux.ieda_mo_coefficients is not None:
                 mo_coefficients = aux.ieda_mo_coefficients
@@ -148,7 +152,7 @@ class IEDA:
         return m
     
 
-    def matrix(self, pdb:PDB=PDB, aux=None, molden=None, orca_out=None, Smatrix:OverlapMatrix=OverlapMatrix, path_out:str=f"", out_format = "", gpu:bool=False, gpu_id:int = 0, write:bool=False) -> tuple:
+    def matrix(self, pdb:PDB=PDB, aux=None, molden=None, orca_out=None, Smatrix:OverlapMatrix=OverlapMatrix, path_out:str=f"", out_format = "", gpu:bool=False, gpu_id:int = 0, write:bool=False) -> np.ndarray:
         """
         Calculate the intermolecular electron density (IED) matrix between atoms in a PDB structure.
         Parameters
@@ -176,8 +180,11 @@ class IEDA:
             Whether to write the output files. Default is False.
         Returns
         -------
-        tuple
-            A tuple containing the Mulliken and Bader IED matrices.
+        np.ndarray
+            Mulliken IED matrix, 2 sum_m sum_ab C[m,a] C[m,b] S[a,b] over the occupied MOs m and
+            the AOs a of atom i and b of atom j. Shape (n_atoms, n_atoms), same for CPU and GPU.
+            float32 for float32 MO coefficients, float64 otherwise. The written file is named
+            '<path_out>_matrix_IED_mulliken.<out_format>'.
         Raises  
         ------
         ValueError
@@ -233,25 +240,27 @@ class IEDA:
         s_matrix = np.asarray(s_matrix, dtype=np.float32, order='C')
         
         if gpu:
-            mulliken_matrix = core.matrix_intermolecular_eletron_density_numba_gpu(ats=list_ats, ao_atomindex=ao_atomindex, mo_coefficients=mo_coefficients, s_matrix=s_matrix, gpu_id=gpu_id)
+            # Same precision as the CPU path for the same inputs.
+            dtype = np.float32 if mo_coefficients.dtype == np.float32 else np.float64
+            ied_matrix = core.matrix_intermolecular_eletron_density_numba_gpu(ats=list_ats, ao_atomindex=ao_atomindex, mo_coefficients=mo_coefficients, s_matrix=s_matrix, dtype=dtype, gpu_id=gpu_id)
         
         else:
-            mulliken_matrix = core.matrix_intermolecular_eletron_density_numba(ats=np.array(list_ats), ao_atomindex=ao_atomindex, mo_coefficients=mo_coefficients, s_matrix=s_matrix)
+            ied_matrix = core.matrix_intermolecular_eletron_density_numba(ats=np.array(list_ats), ao_atomindex=ao_atomindex, mo_coefficients=mo_coefficients, s_matrix=s_matrix)
 
         if write:
             if out_format == "npy": 
                 logging.info(f"{path_out}_matrix_IED_mulliken.npy...")
-                np.save(f"{path_out}_matrix_IED_mulliken.npy", mulliken_matrix)
+                np.save(f"{path_out}_matrix_IED_mulliken.npy", ied_matrix)
 
             elif out_format == "json":
-                resultado_m = self.__arrays_to_nested_dict(mulliken_matrix, list_ats)
+                resultado_m = self.__arrays_to_nested_dict(ied_matrix, list_ats)
 
                 with open(f"{path_out}_matrix_IED_mulliken.json", 'w') as arquivo_m:
                     logging.info(f"Writing .json Mulliken")
                     json.dump(resultado_m, arquivo_m, indent=2)
 
 
-        return mulliken_matrix
+        return ied_matrix
                 
 
     def __annotate_atom_ranges(self, pdb:PDB, ax=None, marks:list=[]):

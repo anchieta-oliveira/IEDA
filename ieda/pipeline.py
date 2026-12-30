@@ -109,7 +109,7 @@ class Pipeline:
 			self.__call_pipeline(pipeline=pipeline)
 	
 
-	def matrix(self, pdb:str, qm_sof:str, qm:str, smatrix:str="", out= "IED_out", out_format:str ="npy", gpu:bool=False, gpu_id:int=0, write:bool=True) -> tuple:
+	def matrix(self, pdb:str, qm_sof:str, qm:str, smatrix:str="", out= "IED_out", out_format:str ="npy", gpu:bool=False, gpu_id:int=0, write:bool=True):
 		"""
 		Calculates the intermolecular electron density matrix from a PDB file and a quantum mechanics output file.
 		Parameters:
@@ -219,7 +219,7 @@ class Pipeline:
 
 	def two_sel(self,sel_a:str, sel_b:str,
                     pdb:str, qm_sof:str, qm:str, 
-                    smatrix:str="", gpu:bool=False, gpu_id:int=0) -> tuple:
+                    smatrix:str="", gpu:bool=False, gpu_id:int=0) -> float:
 		"""Calculates the intermolecular electron density between two selections in a PDB file.
 
 		Paremeters:
@@ -239,7 +239,7 @@ class Pipeline:
 				If it is not given with a Molden file, S is calculated from the Molden file.
 		Returns:
 		--------
-			None
+			float
 		"""
 		
 		if sel_a == "" or sel_b == "":

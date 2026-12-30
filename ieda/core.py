@@ -29,7 +29,7 @@ This project is licensed under the MIT License.
 def _intermolecular_eletron_density_two_selection(ao_ids_a:np.array, ao_ids_b:np.array, mo_coefficients:np.array, s_matrix:np.array):
     """
     Intermolecular Electron Density Analysis (IEDA) between two selections of atomic orbitals (AOs).
-    This function computes the intermolecular electron density contributions using both Mulliken and OB methods.
+    This function computes the intermolecular electron density contributions using the Mulliken method.
 
     Parameters
     ----------
@@ -43,10 +43,8 @@ def _intermolecular_eletron_density_two_selection(ao_ids_a:np.array, ao_ids_b:np
         Overlap matrix between atomic orbitals (AOs).
     Returns
     -------
-    tuple
-        A tuple containing two float values:
-        - The first value is the Mulliken contribution to the intermolecular electron density.
-        - The second value is the OB contribution to the intermolecular electron density.
+    float
+        Mulliken intermolecular electron density.
     Notes
     -----
     - This function is optimized using Numba for parallel execution.
@@ -67,16 +65,16 @@ def _intermolecular_eletron_density_two_selection(ao_ids_a:np.array, ao_ids_b:np
 
 @numba.njit(cache=True, parallel=True)
 def _intermolecular_eletron_density_two_selection_float32(ao_ids_a:np.array, ao_ids_b:np.array, mo_coefficients:np.array, s_matrix:np.array):
-    """Float32 CPU implementation for memory-efficient two-selection IED."""
-    result_comp_mulliken = np.float32(0.0)
+    """Float32 inputs to save memory; sums are accumulated in float64, as on the GPU."""
+    result_comp_mulliken = 0.0
 
     for i in numba.prange(mo_coefficients.shape[0]):
         mo = mo_coefficients[i]
-        tmp_comp_mulliken = np.float32(0.0)
+        tmp_comp_mulliken = 0.0
         for ci in ao_ids_a:
             for cj in ao_ids_b:
                 tmp_comp_mulliken += mo[ci] * mo[cj] * s_matrix[ci, cj]
-        result_comp_mulliken += np.float32(2.0) * tmp_comp_mulliken
+        result_comp_mulliken += 2 * tmp_comp_mulliken
 
     return result_comp_mulliken
 
@@ -95,7 +93,7 @@ def intermolecular_eletron_density_two_selection(ao_ids_a:np.array, ao_ids_b:np.
 @numba.njit(cache=True, parallel=True)
 def _matrix_intermolecular_eletron_density_numba(ao_index_flat: np.array, ao_start: np.array, ao_count: np.array, mo_coefficients: np.array, s_matrix: np.array):
     """
-    Compute the intermolecular electron density matrix using Mulliken and OB methods.
+    Compute the intermolecular electron density matrix using the Mulliken method.
     This function calculates the intermolecular electron density contributions for each pair of atoms
     based on their associated atomic orbitals (AOs) and molecular orbital (MO) coefficients using Numba for optimization.
 
@@ -111,10 +109,8 @@ def _matrix_intermolecular_eletron_density_numba(ao_index_flat: np.array, ao_sta
         Overlap matrix between atomic orbitals (AOs).
     Returns
     -------
-    tuple
-        A tuple containing two 2D numpy arrays:
-        - The first array is the Mulliken intermolecular electron density matrix.
-        - The second array is the OB intermolecular electron density matrix.
+    np.ndarray
+        Mulliken intermolecular electron density matrix, shape (n_atoms, n_atoms).
     Notes
     -----
     - This function is optimized using Numba for parallel execution.
@@ -152,16 +148,16 @@ def _matrix_intermolecular_eletron_density_numba(ao_index_flat: np.array, ao_sta
 
 @numba.njit(cache=True, parallel=True)
 def _matrix_intermolecular_eletron_density_numba_float32(ao_index_flat: np.array, ao_start: np.array, ao_count: np.array, mo_coefficients: np.array, s_matrix: np.array):
-    """Float32 CPU implementation used to reduce matrix-processing memory."""
+    """Float32 inputs and output to save memory; sums are accumulated in float64, as on the GPU."""
     num_atoms = ao_start.size
     matrix_ied_m = np.zeros((num_atoms, num_atoms), dtype=np.float32)
 
     for iat_a in numba.prange(num_atoms):
         for iat_b in range(iat_a, num_atoms):
-            result_comp_mulliken = np.float32(0.0)
+            result_comp_mulliken = 0.0
 
             for mo in mo_coefficients:
-                tmp_comp_mulliken = np.float32(0.0)
+                tmp_comp_mulliken = 0.0
 
                 for ai in range(ao_count[iat_a]):
                     ci = ao_index_flat[ao_start[iat_a] + ai]
@@ -169,7 +165,7 @@ def _matrix_intermolecular_eletron_density_numba_float32(ao_index_flat: np.array
                         cj = ao_index_flat[ao_start[iat_b] + aj]
                         tmp_comp_mulliken += mo[ci] * mo[cj] * s_matrix[ci, cj]
 
-                result_comp_mulliken += np.float32(2.0) * tmp_comp_mulliken
+                result_comp_mulliken += 2 * tmp_comp_mulliken
 
             matrix_ied_m[iat_a, iat_b] = result_comp_mulliken
             matrix_ied_m[iat_b, iat_a] = result_comp_mulliken
@@ -192,10 +188,10 @@ def matrix_intermolecular_eletron_density_numba(ats: np.array, ao_atomindex: np.
 
 # IEDA GPU  implementation
 @cuda.jit(fastmath=True, cache=True)
-def __kernel_ieda_two_sel(ao_ids_a, ao_ids_b, mo_coeffs, s_matrix, out_mulliken, out_bader):
+def __kernel_ieda_two_sel(ao_ids_a, ao_ids_b, mo_coeffs, s_matrix, out_mulliken):
     """
     GPU kernel para cálculo da densidade eletrônica intermolecular entre duas seleções AO.
-    Cada bloco reduz sobre os MOs e produz um par (Mulliken, OB) como resultado.
+    Cada bloco reduz sobre os MOs e soma a contribuição de Mulliken.
 
     Parâmetros
     ----------
@@ -205,8 +201,8 @@ def __kernel_ieda_two_sel(ao_ids_a, ao_ids_b, mo_coeffs, s_matrix, out_mulliken,
         Coeficientes moleculares (n_mos, n_ao).
     s_matrix : 2D float32
         Matriz de sobreposição AO.
-    out_mulliken, out_bader : 1D float32 (length 1)
-        Vetores de saída para resultados reduzidos (soma total).
+    out_mulliken : 1D float32 (length 1)
+        Vetor de saída para o resultado reduzido (soma total).
     """
     n_mos = mo_coeffs.shape[0]
     n_ao_a = ao_ids_a.size
@@ -218,48 +214,39 @@ def __kernel_ieda_two_sel(ao_ids_a, ao_ids_b, mo_coeffs, s_matrix, out_mulliken,
     gdim = cuda.gridDim.x
 
     partial_m = 0.0
-    partial_b = 0.0
 
     for mo_idx in range(bx * bdim + tx, n_mos, bdim * gdim):
         tmp_m = 0.0
-        tmp_b = 0.0
         for ai in range(n_ao_a):
             ci = ao_ids_a[ai]
             mo_ci = mo_coeffs[mo_idx, ci]
-            mo_ci2 = mo_ci * mo_ci
             for bj in range(n_ao_b):
                 cj = ao_ids_b[bj]
                 mo_cj = mo_coeffs[mo_idx, cj]
                 tmp_m += mo_ci * mo_cj * s_matrix[ci, cj]
-                tmp_b += mo_ci2 * (mo_cj * mo_cj)
         partial_m += 2*tmp_m
-        partial_b += tmp_b
 
     # Reduce within block
     sm_m = cuda.shared.array(256, dtype=float32)
-    sm_b = cuda.shared.array(256, dtype=float32)
     sm_m[tx] = partial_m
-    sm_b[tx] = partial_b
     cuda.syncthreads()
 
     stride = bdim // 2
     while stride > 0:
         if tx < stride:
             sm_m[tx] += sm_m[tx + stride]
-            sm_b[tx] += sm_b[tx + stride]
         cuda.syncthreads()
         stride //= 2
 
     # Thread 0 writes block result to global memory, atomic add operation
     if tx == 0:
         cuda.atomic.add(out_mulliken, 0, sm_m[0])
-        cuda.atomic.add(out_bader, 0, sm_b[0])
 
 
-def intermolecular_eletron_density_two_selection_gpu(ao_ids_a:np.array, ao_ids_b:np.array, mo_coefficients:np.array, s_matrix:np.array, gpu_id) -> tuple:
+def intermolecular_eletron_density_two_selection_gpu(ao_ids_a:np.array, ao_ids_b:np.array, mo_coefficients:np.array, s_matrix:np.array, gpu_id) -> float:
     """
     Calculate intermolecular electron density contributions for two selections of atomic orbitals (AOs) using GPU acceleration.
-    This function computes the intermolecular electron density contributions using both Mulliken and OB methods,
+    This function computes the intermolecular electron density contributions using the Mulliken method,
     leveraging CUDA for parallel computation.
     Parameters
     ----------
@@ -275,10 +262,8 @@ def intermolecular_eletron_density_two_selection_gpu(ao_ids_a:np.array, ao_ids_b
         ID of the GPU to be used for computation.
     Returns
     -------
-    tuple
-        A tuple containing two float values:
-        - The first value is the Mulliken contribution to the intermolecular electron density.
-        - The second value is the OB contribution to the intermolecular electron density.
+    float
+        Mulliken intermolecular electron density.
     Notes
     -----
     - This function utilizes Numba's CUDA JIT compiler for GPU acceleration.
@@ -298,18 +283,17 @@ def intermolecular_eletron_density_two_selection_gpu(ao_ids_a:np.array, ao_ids_b
     d_mo = cuda.to_device(mo_coeffs)
     d_s = cuda.to_device(s_matrix)
     d_out_m = cuda.to_device(np.zeros(1, dtype=np.float32))
-    d_out_b = cuda.to_device(np.zeros(1, dtype=np.float32))
 
 
     threadsperblock = 256
     blockspergrid = min(1024, (mo_coeffs.shape[0] + threadsperblock - 1) // threadsperblock)
 
     __kernel_ieda_two_sel[blockspergrid, threadsperblock](
-        d_ao_a, d_ao_b, d_mo, d_s, d_out_m, d_out_b
+        d_ao_a, d_ao_b, d_mo, d_s, d_out_m
     )
     cuda.synchronize()
 
-    return float(d_out_m.copy_to_host()[0]), float(d_out_b.copy_to_host()[0])
+    return float(d_out_m.copy_to_host()[0])
 
 
 def __build_ao_index_flat(ao_atomindex, ats):
@@ -356,9 +340,9 @@ def __build_ao_index_flat(ao_atomindex, ats):
 
 
 @cuda.jit(fastmath=True, cache=True)
-def __kernel_ieda(n_atoms, n_mos, ao_index_flat, ao_start, ao_count, mo_coeffs, s_matrix, matrix_m_out, matrix_b_out):
+def __kernel_ieda(n_atoms, n_mos, ao_index_flat, ao_start, ao_count, mo_coeffs, s_matrix, matrix_m_out):
     """
-    CUDA kernel to compute the intermolecular electron density matrix using Mulliken and OB methods.
+    CUDA kernel to compute the intermolecular electron density matrix using the Mulliken method.
     This kernel calculates the intermolecular electron density contributions for each pair of atoms
     based on their associated atomic orbitals (AOs) and molecular orbital (MO) coefficients.
     
@@ -380,13 +364,11 @@ def __kernel_ieda(n_atoms, n_mos, ao_index_flat, ao_start, ao_count, mo_coeffs, 
         Overlap matrix between atomic orbitals (AOs).
     matrix_m_out : np.array
         Output array for the Mulliken intermolecular electron density matrix (flattened).
-    matrix_b_out : np.array
-        Output array for the Bader intermolecular electron density matrix (flattened).
     Notes
     -----
     - This kernel is designed to be executed on a GPU using Numba's CUDA JIT compiler.
     - Each thread computes contributions for a specific pair of atoms (i, j) in the upper triangular matrix.
-    - Atomic operations are used to safely accumulate results in the output matrices.
+    - Atomic operations are used to safely accumulate results in the output matrix.
     """
 
     i = cuda.blockIdx.x * cuda.blockDim.x + cuda.threadIdx.x  # linear thread id
@@ -406,29 +388,23 @@ def __kernel_ieda(n_atoms, n_mos, ao_index_flat, ao_start, ao_count, mo_coeffs, 
 
     # local accumulators per thread
     res_m = 0.0
-    res_b = 0.0
 
     # loop over MOs
     for im in range(n_mos):
         # tmp sums per MO
         tmp_m = 0.0
-        tmp_b = 0.0
 
         # iterate AO pairs (ci in atom i; cj in atom j)
         for ai_idx in range(count_i):
             ci = ao_index_flat[start_i + ai_idx]  # AO index global
             mo_ci = mo_coeffs[im, ci]
-            mo_ci2 = mo_ci * mo_ci
             for aj_idx in range(count_j):
                 cj = ao_index_flat[start_j + aj_idx]
                 mo_cj = mo_coeffs[im, cj]
                 # Mulliken contribution:
                 tmp_m += mo_ci * mo_cj * s_matrix[ci, cj]
-                # OB contribution:
-                tmp_b += mo_ci2 * (mo_cj * mo_cj)
 
         res_m += 2*tmp_m
-        res_b += tmp_b 
 
     # flatten index
     idx_upper = i * n_atoms + j
@@ -436,17 +412,15 @@ def __kernel_ieda(n_atoms, n_mos, ao_index_flat, ao_start, ao_count, mo_coeffs, 
     # Each thread owns one upper-triangular pair, so atomics and pre-zeroed
     # output buffers are unnecessary.
     matrix_m_out[idx_upper] = res_m
-    matrix_b_out[idx_upper] = res_b
     # symmetric partner when i != j
     if i != j:
         idx_sym = j * n_atoms + i
         matrix_m_out[idx_sym] = res_m
-        matrix_b_out[idx_sym] = res_b
 
 
 def matrix_intermolecular_eletron_density_numba_gpu(ats: np.array, ao_atomindex: np.array, mo_coefficients: np.array, s_matrix: np.array, dtype=np.float32, gpu_id: int = 0):
     """
-    Compute the intermolecular electron density matrix using Mulliken and OB methods on a GPU.
+    Compute the intermolecular electron density matrix using the Mulliken method on a GPU.
     This function calculates the intermolecular electron density contributions for each pair of atoms
     based on their associated atomic orbitals (AOs) and molecular orbital (MO) coefficients using CUDA for acceleration.
 
@@ -464,10 +438,8 @@ def matrix_intermolecular_eletron_density_numba_gpu(ats: np.array, ao_atomindex:
         Data type for computations (default is np.float32). Can be set to np.float64 for higher precision.
     Returns
     -------
-    tuple
-        A tuple containing two 2D numpy arrays:
-        - The first array is the Mulliken intermolecular electron density matrix.
-        - The second array is the OB intermolecular electron density matrix.
+    np.ndarray
+        Mulliken intermolecular electron density matrix, shape (n_atoms, n_atoms).
     Notes
     -----
     - This function utilizes Numba's CUDA JIT compiler for GPU acceleration.
@@ -495,7 +467,6 @@ def matrix_intermolecular_eletron_density_numba_gpu(ats: np.array, ao_atomindex:
     # result flattened arrays
     res_size = n_atoms * n_atoms
     d_mat_m = cuda.device_array(res_size, dtype=dtype)
-    d_mat_b = cuda.device_array(res_size, dtype=dtype)
 
     # Grid/block sizing (tune)
     threadsperblock = (8, 8)
@@ -505,15 +476,14 @@ def matrix_intermolecular_eletron_density_numba_gpu(ats: np.array, ao_atomindex:
 
     __kernel_ieda[blockspergrid, threadsperblock](
         n_atoms, n_mos, d_ao_flat, d_ao_start, d_ao_count,
-        d_mo, d_s, d_mat_m, d_mat_b
+        d_mo, d_s, d_mat_m
     )
 
     cuda.synchronize()
     mat_m = d_mat_m.copy_to_host().reshape((n_atoms, n_atoms))
-    mat_b = d_mat_b.copy_to_host().reshape((n_atoms, n_atoms))
 
-    del d_ao_flat, d_ao_start, d_ao_count, d_mo, d_s, d_mat_m, d_mat_b
-    return mat_m, mat_b
+    del d_ao_flat, d_ao_start, d_ao_count, d_mo, d_s, d_mat_m
+    return mat_m
 
 
 # Open text files (including the first file in a ZIP archive) without loading

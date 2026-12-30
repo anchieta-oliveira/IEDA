@@ -4,7 +4,6 @@ Theory Overview
 IEDA is based on quantum chemical descriptors derived from:
 
 - Mulliken overlap populations
-- Orbital-based approaches
 
 Purpose
 -------
