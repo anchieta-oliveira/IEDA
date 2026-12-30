@@ -292,7 +292,17 @@ finds the occupied-MO count; a second pass fills only those vectors.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="ieda.QM.overlap_matrix.OverlapMatrix.read_from_multiwfn">
 <span class="sig-name descname"><span class="pre">read_from_multiwfn</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">list</span></span></span><a class="headerlink" href="#ieda.QM.overlap_matrix.OverlapMatrix.read_from_multiwfn" title="Link to this definition"></a></dt>
-<dd></dd></dl>
+<dd><p>Read the overlap matrix printed by Multiwfn (plain text or .zip).</p>
+<p>The file holds blocks of columns: a header line with the 1-based column
+indices, then lines with a row index followed by the values of those columns.
+Either triangle may be listed. Reading stops at the first other text after
+the matrix.</p>
+<p>Returns self.matrix: the full symmetric (n_ao, n_ao) matrix as a list of
+lists of floats (dimensionless), in the AO order of the file.
+self.lower_half_triangle[i] holds matrix[i][i:] and self.liner the values in
+file order.</p>
+<p>Raises ValueError if no matrix is found or any element of it is missing.</p>
+</dd></dl>
 
 </dd></dl>
 
@@ -451,7 +461,17 @@ finds the occupied-MO count; a second pass fills only those vectors.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="ieda.QM.OverlapMatrix.read_from_multiwfn">
 <span class="sig-name descname"><span class="pre">read_from_multiwfn</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">list</span></span></span><a class="headerlink" href="#ieda.QM.OverlapMatrix.read_from_multiwfn" title="Link to this definition"></a></dt>
-<dd></dd></dl>
+<dd><p>Read the overlap matrix printed by Multiwfn (plain text or .zip).</p>
+<p>The file holds blocks of columns: a header line with the 1-based column
+indices, then lines with a row index followed by the values of those columns.
+Either triangle may be listed. Reading stops at the first other text after
+the matrix.</p>
+<p>Returns self.matrix: the full symmetric (n_ao, n_ao) matrix as a list of
+lists of floats (dimensionless), in the AO order of the file.
+self.lower_half_triangle[i] holds matrix[i][i:] and self.liner the values in
+file order.</p>
+<p>Raises ValueError if no matrix is found or any element of it is missing.</p>
+</dd></dl>
 
 </dd></dl>
 
