@@ -29,8 +29,9 @@ class OverlapMatrix:
     self.liner = liner
     self.matrix = matrix
 
-  def read_from_multiwfn(self, path:str) -> list:
+  def read_from_multiwfn(self, path:str, member:str=None) -> list:
     """Read the overlap matrix printed by Multiwfn (plain text or .zip).
+    `member` is the .zip entry to read, needed when it holds more than one file.
 
     The file holds blocks of columns: a header line with the 1-based column
     indices, then lines with a row index followed by the values of those columns.
@@ -44,7 +45,7 @@ class OverlapMatrix:
 
     Raises ValueError if no matrix is found or any element of it is missing.
     """
-    text = read_file(path)
+    text = read_file(path, member)
 
     cols = []
     rows_idx, cols_idx = [], []

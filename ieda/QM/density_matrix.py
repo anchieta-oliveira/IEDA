@@ -1,6 +1,7 @@
 # Imports
 ###############################################################################
 import numpy as np
+from ieda.QM.MO import MIN_OCCUPATION
 ##############################################################################
 
 # License
@@ -27,17 +28,24 @@ class DensityMatrix:
     self.matrix = matrix
 
 
-  def make_density(self, MOs:list, nelec:int):
-    nocc = nelec // 2
-    c_mos = np.array([mo.coefficients for mo in MOs[:nocc]])
-    nbas, _ = c_mos.shape
-    dens = np.zeros((nbas, nbas))
-    for mu in range(nbas):
-        for nu in range(nbas):
-            for occ in range(nocc):
-                dens[mu, nu] += c_mos[occ, mu] * c_mos[occ, nu]
-        dens[mu, nu] *= 2
-    return dens
+  def make_density(self, MOs:list, nelec:int=None) -> np.ndarray:
+    """
+    Density matrix P[mu,nu] = sum_i n_i c_i[mu] c_i[nu] over the MOs with occupation
+    n_i > 1e-8 electrons, of both spins, so that sum(P * S) is the number of electrons.
+
+    Returns a float64 (n_ao, n_ao) array. nelec is optional: if given and it differs
+    from sum(n_i), ValueError is raised.
+    """
+    occupations = np.array([mo.occupation for mo in MOs], dtype=np.float64)
+    selected = np.flatnonzero(occupations > MIN_OCCUPATION)
+    if selected.size == 0:
+      raise ValueError("No molecular orbital with occupation greater than zero.")
+    occupations = occupations[selected]
+    total = occupations.sum()
+    if nelec is not None and abs(total - nelec) > 1e-6 * total:
+      raise ValueError(f"nelec = {nelec}, but the occupations of the MOs sum to {total:.6f}.")
+    c_mos = np.array([MOs[i].coefficients for i in selected], dtype=np.float64)
+    return (c_mos * occupations[:, np.newaxis]).T @ c_mos
 
 
   def read_from_multiwfn(self, path:str) -> list:

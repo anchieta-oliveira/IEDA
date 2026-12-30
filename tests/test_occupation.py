@@ -47,6 +47,7 @@ def write_aux(path, coefficients, s, occupations):
     n_ao = AO_ATOMINDEX.size
     lower = [s[i, j] for i in range(n_ao) for j in range(i + 1)]
     path.write_text("\n".join([
+        "ATOM_EL[003]=", " C C C",
         f"ATOM_SYMTYPE[{n_ao:03d}]=", " " + " S" * n_ao,
         f"AO_ATOMINDEX[{n_ao:03d}]=", " " + " ".join(map(str, AO_ATOMINDEX)),
         f"OVERLAP_MATRIX[{len(lower):05d}]=", " " + " ".join(f"{v:.17e}" for v in lower),
@@ -65,18 +66,27 @@ def make_source(kind, tmp_path, coefficients, s, occupations, spins=None):
         mo.coefficients = row.tolist()
         mos.append(mo)
     if kind == "molden":
-        molden = SimpleNamespace(MOs=mos, get_ao_atomindex=lambda: AO_ATOMINDEX.tolist())
+        molden = SimpleNamespace(MOs=mos, get_ao_atomindex=lambda: AO_ATOMINDEX.tolist(),
+                                 atoms=[SimpleNamespace(element="C")] * 3)
         return {"molden": molden, "Smatrix": SimpleNamespace(matrix=s)}
     if kind == "orca":
-        return {"orca_out": SimpleNamespace(MOs=mos, ao_atomindex=AO_ATOMINDEX - 1, overlap_matrix=s)}
+        return {"orca_out": SimpleNamespace(MOs=mos, ao_atomindex=AO_ATOMINDEX - 1, overlap_matrix=s,
+                                            atom_el=["C"] * 3)}
     if kind == "aux":
         return {"aux": SimpleNamespace(ieda_mo_coefficients=None, get_MOs_objs=lambda: mos,
-                                       ao_atomindex=AO_ATOMINDEX,
+                                       ao_atomindex=AO_ATOMINDEX, atom_el=["C"] * 3,
                                        get_S_objs=lambda dtype: SimpleNamespace(matrix=s.astype(dtype)))}
     write_aux(tmp_path / "case.aux", coefficients, s, occupations)
     aux = AUX()
     aux.read_ieda_data(str(tmp_path / "case.aux"))
     return {"aux": aux}
+
+
+def make_normalised_data(n_mos):
+    """make_data with c^T S c = 1 for every MO, as in a real calculation."""
+    coefficients, s = make_data(n_mos)
+    norms = np.einsum("ia,ab,ib->i", coefficients, s, coefficients)
+    return coefficients / np.sqrt(norms)[:, None], s
 
 
 def reference(coefficients, s, occupations, ids_a, ids_b):
@@ -186,7 +196,7 @@ def test_alpha_and_beta_equal_restricted(tmp_path, gpu):
 @pytest.mark.parametrize("kind", SOURCES)
 @pytest.mark.parametrize("method", ["matrix", "two_sel"])
 def test_fractional_occupation_is_reported(tmp_path, caplog, kind, method):
-    source = make_source(kind, tmp_path, *make_data(4), [2.0, 1.75, 0.5, 0.0])
+    source = make_source(kind, tmp_path, *make_normalised_data(4), [2.0, 1.75, 0.5, 0.0])
     with caplog.at_level(logging.INFO):
         getattr(IEDA(), method)(pdb=make_pdb(tmp_path), **(SEL if method == "two_sel" else {}), **source)
 
@@ -199,7 +209,7 @@ def test_fractional_occupation_is_reported(tmp_path, caplog, kind, method):
 
 @pytest.mark.parametrize("kind", SOURCES)
 def test_integer_closed_shell_does_not_warn(tmp_path, caplog, kind):
-    source = make_source(kind, tmp_path, *make_data(4), [2.0, 2.0 - 3e-7, 5e-9, 0.0])
+    source = make_source(kind, tmp_path, *make_normalised_data(4), [2.0, 2.0 - 3e-7, 5e-9, 0.0])
     with caplog.at_level(logging.INFO):
         IEDA().matrix(pdb=make_pdb(tmp_path), **source)
 

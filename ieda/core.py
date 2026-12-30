@@ -486,39 +486,57 @@ def matrix_intermolecular_eletron_density_numba_gpu(ats: np.array, ao_atomindex:
     return mat_m
 
 
-# Open text files (including the first file in a ZIP archive) without loading
+def _zip_entry(zf, path, member):
+    """
+    Name of the entry of a ZIP archive to read: `member`, or the only file of the archive.
+    With several files and no `member`, raise ValueError listing them instead of guessing.
+    """
+    names = [name for name in zf.namelist() if not name.endswith("/")]
+    if not names:
+        raise ValueError(f"Null '{path}'.")
+    if member:
+        if member not in names:
+            raise ValueError(f"'{path}' has no entry '{member}'. Entries: {', '.join(names)}.")
+        return member
+    if len(names) > 1:
+        raise ValueError(f"'{path}' has {len(names)} entries: {', '.join(names)}. "
+                         "Indicate the one to read (member).")
+    return names[0]
+
+
+# Open text files (plain, or one file of a ZIP archive) without loading
 # their complete contents into memory.
 @contextmanager
-def open_text_file(path):
+def open_text_file(path, member=None):
     if path.endswith(".zip"):
         with zipfile.ZipFile(path, "r") as zf:
-            inner_name = next((name for name in zf.namelist() if not name.endswith("/")), None)
-            if inner_name is None:
-                raise ValueError(f"Null '{path}'.")
-            with zf.open(inner_name, "r") as raw_file:
+            with zf.open(_zip_entry(zf, path, member), "r") as raw_file:
                 with io.TextIOWrapper(raw_file, encoding="utf-8") as text_file:
                     yield text_file
     else:
+        if member:
+            raise ValueError(f"A ZIP entry ('{member}') was given, but '{path}' is not a .zip file.")
         with open(path, "r", encoding="utf-8") as text_file:
             yield text_file
 
 
-def iter_text_file(path):
+def iter_text_file(path, member=None):
     """Yield text lines while keeping the underlying plain or ZIP file open."""
-    with open_text_file(path) as text_file:
+    with open_text_file(path, member) as text_file:
         yield from text_file
 
 
 # Read file (txt or zip)
-def read_file(path) -> str:
+def read_file(path, member=None) -> str:
     """
-    Reads the content of a file, supporting both plain text files and ZIP archives containing a single text file.
-    If the file is a ZIP archive, it extracts and reads the first text file found within the archive.
-    
+    Reads the content of a file, supporting both plain text files and ZIP archives.
+
     Parameters
     ----------
     path : str
         The path to the file to be read. Can be a plain text file or a ZIP archive.
+    member : str, optional
+        Entry of the ZIP archive to read. Needed when it holds more than one file.
     Returns
     -------
     str
@@ -528,24 +546,8 @@ def read_file(path) -> str:
     FileNotFoundError
         If the specified file does not exist.
     ValueError
-        If the ZIP archive is empty or if the path does not point to a valid file. 
+        If the ZIP archive is empty, holds several files and member is not given,
+        or has no entry named member, or if member is given for a file that is not a ZIP.
     """
-    if path.endswith(".zip"):
-        with zipfile.ZipFile(path, "r") as zf:
-            names = zf.namelist()
-            if not names:
-                raise ValueError(f"Null '{path}'.")
-            
-            inner_name = names[0]
-
-            with zf.open(inner_name, "r") as file:
-                text = file.read().decode("utf-8")
-                file.close()
-                return text
-    else:
-        with open(path, "r", encoding="utf-8") as file:
-                text = file.read()
-                file.close()
-                return text
-            
-    raise ValueError("Choose lines or text to read the file.")
+    with open_text_file(path, member) as text_file:
+        return text_file.read()

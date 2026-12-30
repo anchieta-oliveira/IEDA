@@ -27,6 +27,27 @@ E-mail address: anchieta.oliveira@biof.ufrj.br
 This project is licensed under the MIT License.
 '''
 
+# Functions
+###############################################################################
+def _reject_unrestricted(line:str, path:str) -> None:
+	"""
+	Raise NotImplementedError on a line that only an unrestricted (UHF) AUX file has.
+
+	MOPAC writes the keys ALPHA_..., BETA_..., NUM_ALPHA_ELECTRONS and
+	NUM_BETA_ELECTRONS only for UHF (src/output/to_screen.F90).
+	"""
+	text = line.lstrip()
+	if text.startswith("KEYWORDS"):
+		unrestricted = "UHF" in text.replace('"', " ").replace("=", " ").upper().split()
+	else:
+		unrestricted = text.startswith(("ALPHA_", "BETA_", "NUM_ALPHA_ELECTRONS", "NUM_BETA_ELECTRONS"))
+	if unrestricted:
+		raise NotImplementedError(
+			f"'{path}' is an unrestricted (UHF) MOPAC calculation ('{text.strip()[:60]}'). "
+			"The AUX reader does not handle separate alpha and beta orbitals."
+		)
+
+
 # Classes
 ###############################################################################
 class AUX: 
@@ -104,10 +125,18 @@ class AUX:
 						no_molecular_orbital_occupancies = True,
 						no_gradients_kcal_mol_angstrom = True,
 						no_lmo_energy_levels = True,
-						no_lmo_vectors = True
+						no_lmo_vectors = True,
+						member:str = None
 						):
+		"""
+		Read a MOPAC AUX file, or the entry `member` of a .zip with more than one file.
+
+		Only restricted calculations: UHF files raise NotImplementedError. A
+		restricted open-shell (ROHF or half-electron) file is not marked as such;
+		IEDA compares its occupations with NUM_ELECTRONS.
+		"""
 		self.name = path.split("/")[-1].split(".")[-2]
-		lines = iter_text_file(path)
+		lines = iter_text_file(path, member)
 
 		start_input = False
 		geometry_opt = False
@@ -130,6 +159,7 @@ class AUX:
 		lmo_vectors_tmp = False
 
 		for  line in lines:
+			_reject_unrestricted(line, path)
 			line_split = line.split()
 			if " START OF MOPAC FILE" in line:
 				start_input = True
@@ -302,7 +332,7 @@ class AUX:
 				if "END OF MOPAC FILE" in line:
 					break
 
-	def read_ieda_data(self, path:str, dtype=np.float32):
+	def read_ieda_data(self, path:str, dtype=np.float32, member:str=None):
 		"""Read only the MOPAC data required for an IED matrix.
 
 		The AUX layout writes MO vectors before occupations. A first streaming pass
@@ -310,15 +340,32 @@ class AUX:
 		occupation > MIN_OCCUPATION, at any position.
 
 		Sets ieda_mo_coefficients, shape (n_mos, n_ao), dtype `dtype`, not weighted,
-		and ieda_mo_occupations, shape (n_mos,), float64, in electrons.
+		ieda_mo_occupations, shape (n_mos,), float64, in electrons, and atom_el and
+		num_electrons, used to check the data.
+
+		`member` is the .zip entry to read, needed when it holds more than one file.
+		Unrestricted (UHF) files raise NotImplementedError, see read_file.
 		"""
 		self.name = path.split("/")[-1].split(".")[-2]
 		n_ao = 0
 		occupancies = []
 		reading_occupancies = False
+		reading_elements = False
+		self.atom_el = []
+		self.num_electrons = 0
 
-		for line in iter_text_file(path):
-			if "ATOM_SYMTYPE[" in line:
+		for line in iter_text_file(path, member):
+			_reject_unrestricted(line, path)
+			if reading_elements:
+				if "=" not in line:
+					self.atom_el.extend(line.split())
+					continue
+				reading_elements = False
+			if "ATOM_EL[" in line:
+				reading_elements = True
+			elif line.lstrip().startswith("NUM_ELECTRONS="):
+				self.num_electrons = int(line.split("=")[1])
+			elif "ATOM_SYMTYPE[" in line:
 				n_ao = int(line.split("[")[1].split("]")[0])
 			elif "MOLECULAR_ORBITAL_OCCUPANCIES" in line:
 				reading_occupancies = True
@@ -348,7 +395,7 @@ class AUX:
 		overlap_column = 0
 		mo_index = 0
 		n_filled = 0
-		for line in iter_text_file(path):
+		for line in iter_text_file(path, member):
 			if "AO_ATOMINDEX" in line:
 				section = "ao"
 				continue

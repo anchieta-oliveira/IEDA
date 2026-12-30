@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import seaborn as sns
 import ieda.core as core
+import ieda.checks as checks
 from ieda.MOL.PDB import PDB
 import matplotlib.pyplot as plt
 from collections import defaultdict
@@ -33,6 +34,15 @@ This project is licensed under the MIT License.
 # Classes
 ###############################################################################
 class IEDA:
+    @staticmethod
+    def _color_norm(df:pd.DataFrame) -> mcolors.Normalize:
+        """Colour scale centred on zero, or linear when the data has no zero crossing."""
+        vmin, vmax = df.min().min(), df.max().max()
+        if vmin < 0 < vmax:
+            return mcolors.TwoSlopeNorm(vcenter=0.0, vmin=vmin, vmax=vmax)
+        return mcolors.Normalize(vmin=vmin, vmax=vmax)
+
+
     def __init__(self) -> None:
         self.df = pd.DataFrame()
         self.path_ied = ""
@@ -46,12 +56,13 @@ class IEDA:
         return len(MOs)-1, len(MOs)
 
 
-    def __occupied_coefficients(self, MOs) -> np.ndarray:
+    def __occupied_coefficients(self, MOs, strict:bool=False) -> tuple:
         """
         Coefficients of the MOs with occupation > MIN_OCCUPATION, weighted by occupation.
 
         Every such MO is used, whatever its position in the list and its spin.
-        Returns float32, shape (n_mos, n_ao). See __weight_by_occupation.
+        Returns (coefficients, occupations): float32 (n_mos, n_ao), weighted as in
+        __weight_by_occupation, and float64 (n_mos,) in electrons.
         """
         self.__get_index_homo_lumo(MOs=MOs) # Only for the log, it does not select the MOs
         occupations = np.array([mo.occupation for mo in MOs], dtype=np.float64)
@@ -59,16 +70,17 @@ class IEDA:
         if selected.size == 0:
             raise ValueError("No molecular orbital with occupation greater than zero.")
         mo_coefficients = np.asarray([MOs[i].coefficients for i in selected], dtype=np.float32)
-        return self.__weight_by_occupation(mo_coefficients, occupations[selected])
+        return self.__weight_by_occupation(mo_coefficients, occupations[selected], strict), occupations[selected]
 
 
-    def __weight_by_occupation(self, mo_coefficients:np.ndarray, occupations:np.ndarray) -> np.ndarray:
+    def __weight_by_occupation(self, mo_coefficients:np.ndarray, occupations:np.ndarray, strict:bool=False) -> np.ndarray:
         """
         Scale each MO by sqrt(n_i/2), so that the factor 2 of the kernels becomes n_i.
 
         mo_coefficients has shape (n_mos, n_ao) and occupations, in electrons, shape (n_mos,).
         The dtype of mo_coefficients is kept and the input is never modified. If all
         scales are exactly 1 (n_i = 2) the input array itself is returned.
+        Occupations other than 0 or 2 log a warning, and raise if strict.
         """
         logging.info(f"MOs included: {occupations.size}, sum of occupations (electrons): {occupations.sum():.6f}")
 
@@ -76,11 +88,16 @@ class IEDA:
         fractional = deviation > 1e-6
         if fractional.any():
             worst = np.argmax(deviation)
-            logging.warning(
+            message = (
                 f"{np.count_nonzero(fractional)} included MOs have an occupation other than 0 or 2. "
                 f"Largest fraction: occupation {occupations[worst]:.8f} "
                 f"({deviation[worst]:.8f} away from 0 or 2). Each MO is weighted by its occupation."
             )
+            if strict:
+                raise checks.IEDACheckError(message)
+            logging.warning(message)
+        else:
+            checks.passed("occupations", f"all {occupations.size} included MOs have an occupation of 0 or 2.")
 
         scale = np.sqrt(occupations / 2.0).astype(mo_coefficients.dtype)
         if np.all(scale == 1):
@@ -117,7 +134,8 @@ class IEDA:
         logging.info("S matrix not provided. Calculating it from the Molden file...")
         for include_normalization in (True, False):
             try:
-                s_matrix = overlap_from_molden(molden.path, coefficients_include_normalization=include_normalization)
+                s_matrix = overlap_from_molden(molden.path, coefficients_include_normalization=include_normalization,
+                                               member=getattr(molden, "member", None))
             except ValueError as error:
                 raise ValueError(f"Cannot compute the S matrix from '{molden.path}': {error} {hint}") from error
             if np.allclose(np.diag(s_matrix), 1.0, rtol=0, atol=1e-3):
@@ -125,12 +143,78 @@ class IEDA:
         raise ValueError(f"The S matrix computed from '{molden.path}' does not have a unit diagonal. {hint}")
 
 
+    def __load(self, pdb:PDB, aux, molden, orca_out, Smatrix, strict:bool) -> tuple:
+        """
+        Read the MOs and S from the given source and check them, against the PDB too.
+
+        Returns (mo_coefficients, occupations, ao_atomindex, s_matrix): float
+        (n_mos, n_ao) weighted by sqrt(n_i/2), float64 (n_mos,) in electrons,
+        (n_ao,) 1-based atom number of each AO, and float32 (n_ao, n_ao).
+        """
+        if aux != None:
+            ao_atomindex = np.asarray(aux.ao_atomindex)
+            checks.check_atoms(pdb, getattr(aux, "atom_el", None), ao_atomindex, strict)
+            if aux.ieda_mo_coefficients is not None:
+                mo_coefficients = aux.ieda_mo_coefficients
+                if len(mo_coefficients) == 0:
+                    raise ValueError("No molecular orbital with occupation greater than zero.")
+                occupations = getattr(aux, "ieda_mo_occupations", None)
+                if occupations is None:
+                    checks.suspect("occupations", "the AUX data has no occupations; every MO is taken as doubly occupied.", strict)
+                    occupations = np.full(len(mo_coefficients), 2.0)
+                else:
+                    mo_coefficients = self.__weight_by_occupation(mo_coefficients, occupations, strict)
+                s_matrix = aux.ieda_s_matrix
+            else:
+                mo_coefficients, occupations = self.__occupied_coefficients(aux.get_MOs_objs(), strict)
+                s_matrix = aux.get_S_objs(dtype=np.float32).matrix
+            checks.check_declared_electrons(occupations.sum(), getattr(aux, "num_electrons", 0), strict)
+
+        elif molden != None:
+            ao_atomindex = np.array(molden.get_ao_atomindex())
+            atoms = getattr(molden, "atoms", None) or []
+            elements = [getattr(atom, "file_atomic_number", 0) or atom.element for atom in atoms]
+            checks.check_atoms(pdb, elements, ao_atomindex, strict)
+            mo_coefficients, occupations = self.__occupied_coefficients(molden.MOs, strict)
+
+            logging.info(f"Nº AO index: {len(ao_atomindex)}")
+            logging.info(f"Nº MOs: {len(molden.MOs[0].coefficients)}")
+
+            s_matrix = self.__get_molden_s_matrix(molden=molden, Smatrix=Smatrix)
+            logging.info(f"Matrix S: {len(s_matrix)}")
+
+        elif orca_out != None:
+            ao_atomindex = orca_out.ao_atomindex + 1 # ORCA usa índice 0; o código espera 1
+            checks.check_atoms(pdb, getattr(orca_out, "atom_el", None), ao_atomindex, strict)
+            mo_coefficients, occupations = self.__occupied_coefficients(orca_out.MOs, strict)
+            checks.check_declared_electrons(occupations.sum(), getattr(orca_out, "num_electrons", 0), strict)
+            s_matrix = orca_out.overlap_matrix
+
+        else:
+            raise ValueError("No molecular orbital data: give aux, molden or orca_out.")
+
+        s_matrix = np.asarray(s_matrix, dtype=np.float32, order='C')
+        checks.check_shapes(mo_coefficients, s_matrix, ao_atomindex)
+        checks.check_unit_diagonal(s_matrix)
+        checks.check_orbital_norms(mo_coefficients, occupations, s_matrix, strict)
+        return mo_coefficients, occupations, ao_atomindex, s_matrix
+
+
+    def __selected_atoms(self, selection:str, pdb:PDB) -> np.ndarray:
+        """1-based numbers of the atoms of a selection, which must not be empty."""
+        data = Selection(selection=selection, mol=pdb).result.data
+        if data.size == 0:
+            raise ValueError(f"Selection '{selection}' matches no atom of the PDB.")
+        return data.inid + 1
+
+
     def two_sel(self, sel_a:str, sel_b:str,
                 pdb:PDB=PDB, aux=None, 
                 molden=None, orca_out=None, 
                 Smatrix:OverlapMatrix=OverlapMatrix,
                 gpu:bool=False, 
-                gpu_id:int = 0
+                gpu_id:int = 0,
+                strict:bool=False
         ) -> float:
         """
         Calculate the Mulliken intermolecular electron density (IED) between two atom selections.
@@ -138,53 +222,17 @@ class IEDA:
         sum_i n_i sum_ab C[i,a] C[i,b] S[a,b], with a in the AOs of sel_a, b in the AOs of
         sel_b and n_i the occupation (electrons) of MO i, over every MO with n_i > 1e-8.
         Returns one float, on CPU and GPU.
+
+        The inputs are checked as described in ieda.checks. With strict=True the
+        suspicious cases, which otherwise only log a warning, raise IEDACheckError.
+        The electron count cannot be checked from two selections; use matrix.
         """
-        if aux != None:
-            if aux.ieda_mo_coefficients is not None:
-                mo_coefficients = aux.ieda_mo_coefficients
-                occupations = getattr(aux, "ieda_mo_occupations", None)
-                if occupations is not None: # Without them, the MOs are taken as doubly occupied
-                    mo_coefficients = self.__weight_by_occupation(mo_coefficients, occupations)
-                ao_atomindex = aux.ao_atomindex
-                s_matrix = aux.ieda_s_matrix
-            else:
-                MOs = aux.get_MOs_objs()
-                mo_coefficients = self.__occupied_coefficients(MOs)
-                ao_atomindex = aux.ao_atomindex
-                s_matrix = aux.get_S_objs(dtype=np.float32).matrix
-            del aux
-            
-        elif molden != None:
-            MOs = molden.MOs
-            mo_coefficients = self.__occupied_coefficients(MOs)
-            ao_atomindex = molden.get_ao_atomindex() 
-            
-            logging.info(f"Nº AO index: {len(ao_atomindex)}")
-            logging.info(f"Nº MOs: {len(MOs[0].coefficients)}")
-            
-            s_matrix = self.__get_molden_s_matrix(molden=molden, Smatrix=Smatrix)
-            logging.info(f"Matrix S: {len(s_matrix)}")
-            del molden, Smatrix
-
-        elif orca_out != None:
-            MOs = orca_out.MOs
-            mo_coefficients = self.__occupied_coefficients(MOs)
-            ao_atomindex = orca_out.ao_atomindex + 1 # ORCA usa índice 0; o código espera 1
-            s_matrix = orca_out.overlap_matrix
-
-            del orca_out
-                
-        if 'MOs' in locals():
-            del MOs
-        s_matrix = np.asarray(s_matrix, dtype=np.float32, order='C')
-
-        ats_a = Selection(selection=sel_a, mol=pdb).result.data.inid +1
+        ats_a = self.__selected_atoms(sel_a, pdb)
         logging.debug(f"Index atoms sel_a '{sel_a}': {', '.join(map(str, ats_a))}")
-
-        ats_b = Selection(selection=sel_b, mol=pdb).result.data.inid +1 
-
+        ats_b = self.__selected_atoms(sel_b, pdb)
         logging.debug(f"Index atoms sel_b '{sel_b}': {', '.join(map(str, ats_b))}")
-        
+
+        mo_coefficients, _, ao_atomindex, s_matrix = self.__load(pdb, aux, molden, orca_out, Smatrix, strict)
 
         ao_ids_a = np.flatnonzero(np.isin(ao_atomindex, ats_a)).astype(np.int32)
         ao_ids_b = np.flatnonzero(np.isin(ao_atomindex, ats_b)).astype(np.int32)
@@ -193,11 +241,12 @@ class IEDA:
             m = core.intermolecular_eletron_density_two_selection_gpu(ao_ids_a=ao_ids_a, ao_ids_b=ao_ids_b, mo_coefficients=mo_coefficients, s_matrix=s_matrix, gpu_id=gpu_id)
         else:
             m = core.intermolecular_eletron_density_two_selection(ao_ids_a=ao_ids_a, ao_ids_b=ao_ids_b, mo_coefficients=mo_coefficients, s_matrix=s_matrix)
+        checks.not_checked("electron count", "two selections do not cover all atom pairs; matrix() checks it.")
         logging.info(f"IED by Mulliken: {m}")
         return m
     
 
-    def matrix(self, pdb:PDB=PDB, aux=None, molden=None, orca_out=None, Smatrix:OverlapMatrix=OverlapMatrix, path_out:str=f"", out_format = "", gpu:bool=False, gpu_id:int = 0, write:bool=False) -> np.ndarray:
+    def matrix(self, pdb:PDB=PDB, aux=None, molden=None, orca_out=None, Smatrix:OverlapMatrix=OverlapMatrix, path_out:str=f"", out_format = "", gpu:bool=False, gpu_id:int = 0, write:bool=False, strict:bool=False, electron_rtol:float=checks.ELECTRON_RTOL) -> np.ndarray:
         """
         Calculate the intermolecular electron density (IED) matrix between atoms in a PDB structure.
         Parameters
@@ -223,6 +272,11 @@ class IEDA:
             GPU device ID to use if GPU acceleration is enabled. Default is 0.
         write : bool, optional
             Whether to write the output files. Default is False.
+        strict : bool, optional
+            Turn the suspicious cases of ieda.checks, which otherwise only log a
+            warning, into IEDACheckError. No file is written then. Default is False.
+        electron_rtol : float, optional
+            Relative tolerance of sum(matrix) = sum of occupations. Default is 1e-6.
         Returns
         -------
         np.ndarray
@@ -235,6 +289,10 @@ class IEDA:
         ------
         ValueError
             If no molecular orbital data source is provided.
+        IEDACheckError
+            (a ValueError) If a consistency check fails, see ieda.checks: PDB and
+            QM output with different atoms, inconsistent shapes or diag(S) != 1;
+            with strict=True also any suspicious case.
         Notes
         -----
         This function calculates the intermolecular electron density (IED) matrix using molecular orbital coefficients
@@ -244,46 +302,9 @@ class IEDA:
         if path_out == "":    
             path_out = pdb.name
 
-        if aux != None:
-            if aux.ieda_mo_coefficients is not None:
-                mo_coefficients = aux.ieda_mo_coefficients
-                occupations = getattr(aux, "ieda_mo_occupations", None)
-                if occupations is not None: # Without them, the MOs are taken as doubly occupied
-                    mo_coefficients = self.__weight_by_occupation(mo_coefficients, occupations)
-                ao_atomindex = aux.ao_atomindex
-                s_matrix = aux.ieda_s_matrix
-            else:
-                MOs = aux.get_MOs_objs()
-                mo_coefficients = self.__occupied_coefficients(MOs)
-                ao_atomindex = np.array(aux.ao_atomindex)
-                s_matrix = aux.get_S_objs(dtype=np.float32).matrix
-            del aux
-            
-        elif molden != None:
-            MOs = molden.MOs
-            mo_coefficients = self.__occupied_coefficients(MOs)
-            ao_atomindex = np.array(molden.get_ao_atomindex())
-            
-            logging.info(f"Nº AO inex: {len(ao_atomindex)}")
-            logging.info(f"Nº MOs: {len(MOs[0].coefficients)}")
-            
-            s_matrix = self.__get_molden_s_matrix(molden=molden, Smatrix=Smatrix)
-            logging.info(f"Matrix S: {len(s_matrix)}")
-            del molden, Smatrix
-
-        elif orca_out != None:
-            MOs = orca_out.MOs
-            mo_coefficients = self.__occupied_coefficients(MOs)
-            ao_atomindex = orca_out.ao_atomindex + 1 # ORCA usa índice 0; o código espera 1
-            s_matrix = orca_out.overlap_matrix
-
-            del orca_out
-                
-        if 'MOs' in locals():
-            del MOs
+        mo_coefficients, occupations, ao_atomindex, s_matrix = self.__load(pdb, aux, molden, orca_out, Smatrix, strict)
         #list_ats = [at.id+1 for at in pdb.atoms]
         list_ats = pdb.data.inid + 1
-        s_matrix = np.asarray(s_matrix, dtype=np.float32, order='C')
         
         if gpu:
             # Same precision as the CPU path for the same inputs.
@@ -292,6 +313,8 @@ class IEDA:
         
         else:
             ied_matrix = core.matrix_intermolecular_eletron_density_numba(ats=np.array(list_ats), ao_atomindex=ao_atomindex, mo_coefficients=mo_coefficients, s_matrix=s_matrix)
+
+        checks.check_electron_count(ied_matrix, occupations, bool(np.isin(ao_atomindex, list_ats).all()), strict, electron_rtol)
 
         if write:
             if out_format == "npy": 
@@ -536,7 +559,7 @@ class IEDA:
         sns.set_theme()
         sns.set_theme("poster")
         f, ax = plt.subplots(figsize=figsize)
-        norm = mcolors.TwoSlopeNorm(vcenter=0.0, vmin=df.min().min(), vmax=df.max().max())
+        norm = self._color_norm(df)
         sns.heatmap(df, annot=False, linewidths=.5, ax=ax, cmap=cmap, norm=norm)
 
         if annotate_res and not per_residue:
@@ -715,7 +738,7 @@ class IEDA:
                 sns.set_theme("poster")
                 f, ax = plt.subplots(figsize=figsize)
                 #norm = mcolors.PowerNorm(gamma=1, vmin=df.min().min(), vmax=df.max().max())
-                norm = mcolors.TwoSlopeNorm(vcenter=0.0, vmin=df.min().min(), vmax=df.max().max())
+                norm = self._color_norm(df)
                 sns.heatmap(df, annot=False, linewidths=.5, ax=ax, cmap=cmap, cbar=True,  norm=norm)
                 ax.set_title(name)
                 ax.set_ylabel(ref)
@@ -835,6 +858,7 @@ class IEDA:
         Notes
         -----
         The "MinMaxLog" normalization applies a logarithmic transformation followed by min-max scaling.
+        It is undefined for negative values, and the IED is signed: ValueError is raised if there is one.
         The "MinMax" normalization applies min-max scaling directly to the data.
         If the minimum and maximum values are equal, the DataFrame is filled with zeros to avoid division by zero.
         Example
@@ -846,6 +870,13 @@ class IEDA:
         df = df.copy()
 
         if type_norm == "MinMaxLog":
+            negative = df.values < 0
+            if negative.any():
+                raise ValueError(
+                    f"MinMaxLog takes a logarithm and cannot be applied to negative values: "
+                    f"{np.count_nonzero(negative)} values are negative (minimum {df.values[negative].min():.3e}). "
+                    "The IED is signed: use norm='MinMax' (linear) or norm='No'."
+                )
             # log do DF inteiro
             x = np.log(df.values + 1e-10)
 
@@ -907,6 +938,23 @@ class IEDA:
         return df
     
 
+    def __zero_consecutive_residues(self, values:np.ndarray, data:np.recarray) -> None:
+        """
+        Set to 0, in place, the pairs between residues n and n+1 of the same chain.
+
+        Chains are told apart by the chain column of the PDB only: two strands or
+        proteins with the same chain identifier are treated as one chain.
+        """
+        for chain in np.unique(data.chainids):
+            in_chain = data.chainids == chain
+            resseq, inid = data.resseq[in_chain], data.inid[in_chain]
+            numbers = np.unique(resseq)
+            for number in numbers[:-1][np.diff(numbers) == 1]:
+                idx_res, idx_next = inid[resseq == number], inid[resseq == number + 1]
+                values[np.ix_(idx_res, idx_next)] = 0
+                values[np.ix_(idx_next, idx_res)] = 0
+
+
     def remove_pep_bond(self, df:pd.DataFrame, pdb:PDB) -> pd.DataFrame:
         """Remove peptide bonds from the dataframe.
         This function sets the values of the dataframe to 0 for all pairs of atoms that belong to consecutive residues in the protein chain.
@@ -929,21 +977,8 @@ class IEDA:
         
         df_values = df.values.copy() 
 
-        resseqs = np.unique(pro.data.resseq)
-        resinid = pro.data.resseq
-        inid = pro.data.inid
+        self.__zero_consecutive_residues(df_values, pro.data)
 
-        for i, res in enumerate(resseqs[:-1]):
-            res_next = resseqs[i + 1]
-            if res_next == res + 1:
-
-                idx_res = inid[resinid == res]
-                idx_next = inid[resinid == res_next]
-
-                df_values[np.ix_(idx_res, idx_next)] = 0
-                df_values[np.ix_(idx_next, idx_res)] = 0
-
-        # atualiza o DataFrame original
         df.iloc[:, :] = df_values
         return df
 
@@ -969,22 +1004,8 @@ class IEDA:
             return df
         
         df_values = df.values.copy() 
-        resseqs = np.unique(nuc.data.resseq)
-        resinid = nuc.data.resseq
-        inid = nuc.data.inid
+        self.__zero_consecutive_residues(df_values, nuc.data)
 
-        for i, res in enumerate(resseqs[:-1]):
-            res_next = resseqs[i + 1]
-            
-            if res_next == res + 1:
-                idx_res = inid[resinid == res]
-                idx_next = inid[resinid == res_next]
-
-        
-                df_values[np.ix_(idx_res, idx_next)] = 0
-                df_values[np.ix_(idx_next, idx_res)] = 0
-
-        
         df.iloc[:, :] = df_values
         
         return df
@@ -1108,7 +1129,8 @@ class IEDA:
 
 
     def radial_distribution(self, sel:str, pdb:PDB, df:pd.DataFrame, path_out:str="./IED_radial_distribution.json", selb:str = "all", 
-                               dis_max:float=20.0, intramol:bool=True, pep_bond:bool=True, line:bool=True, plot:bool=False, savefig:bool=True, intrachain:bool=False
+                               dis_max:float=20.0, intramol:bool=True, pep_bond:bool=True, line:bool=True, plot:bool=False, savefig:bool=True, intrachain:bool=False,
+                               min_abs_ied:float=1e-5
                                 ):
         """Radial distribution of IED around a selection of atoms.
 
@@ -1128,6 +1150,8 @@ class IEDA:
                 Whether to remove intramolecular interactions (default is True).
             remove_pep_bond : bool, optional
                 Whether to remove peptide bond interactions (default is True).
+            min_abs_ied : float, optional
+                Pairs with |IED| <= min_abs_ied (electrons) are left out. Default is 1e-5.
         Returns
         -------
             None
@@ -1135,6 +1159,11 @@ class IEDA:
         ----- 
             The output JSON file will contain a list of dictionaries, each with the keys distance, IED, and atoms (atomid:atom name:resname:).
             A scatter plot of the radial distribution will be saved as a PNG file with the same name as the JSON file.
+
+            The IED is signed and pairs are filtered by |IED|, so negative values are kept.
+            (Changed: before, only values > 1e-4 were kept, which dropped every negative one.)
+            If there are negative values, line=True draws the signed sum of IED per
+            distance bin instead of the density histogram and curve, which are undefined.
         """
         
         sel_ids = Selection(selection=sel, mol=pdb).result.data.inid
@@ -1163,12 +1192,15 @@ class IEDA:
                 if i == j:
                     continue
                 dist = dis_mat[i, j]
-                if dist <= dis_max and  df.iloc[i, j] > 10e-5:
+                if dist <= dis_max and abs(df.iloc[i, j]) > min_abs_ied:
                     distances.append(dist)
                     ieds.append(df.iloc[i, j])
                     ied_atoms.append((f"{pdb.data.serials[i]}:{pdb.data.names[i]}:{pdb.data.resnames[i]} - {pdb.data.serials[j]}:{pdb.data.names[j]}:{pdb.data.resnames[j]}"))
 
         
+        n_negative = sum(1 for value in ieds if value < 0)
+        logging.info(f"Radial distribution: {len(ieds)} pairs with |IED| > {min_abs_ied:g} within {dis_max:g} A, {n_negative} negative.")
+
         data = [{"distance": float(d), "ied": float(i), 'atoms': at} for d, i, at in zip(distances, ieds, ied_atoms)]
         data = sorted(data, key=lambda x: x['distance'])
 
@@ -1181,7 +1213,10 @@ class IEDA:
 
         # Scatter dos pontos reais
         sns.set_palette(["#DD8452", "#4C72B0" ])
-        if line:
+        if line and n_negative:
+            logging.info("Negative IED values: drawing the signed sum of IED per distance bin, without density curve.")
+            plt.hist(distances, weights=ieds, bins=50, alpha=0.3)
+        elif line:
             sns.histplot(x=distances, weights=ieds, bins=50, stat="density", kde=True, alpha=0.3)
 
         sns.scatterplot(x=distances, y=ieds, s=10)

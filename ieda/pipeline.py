@@ -109,7 +109,7 @@ class Pipeline:
 			self.__call_pipeline(pipeline=pipeline)
 	
 
-	def matrix(self, pdb:str, qm_sof:str, qm:str, smatrix:str="", out= "IED_out", out_format:str ="npy", gpu:bool=False, gpu_id:int=0, write:bool=True):
+	def matrix(self, pdb:str, qm_sof:str, qm:str, smatrix:str="", out= "IED_out", out_format:str ="npy", gpu:bool=False, gpu_id:int=0, write:bool=True, strict:bool=False, electron_rtol:float=1e-6, qm_member:str="", smatrix_member:str=""):
 		"""
 		Calculates the intermolecular electron density matrix from a PDB file and a quantum mechanics output file.
 		Parameters:
@@ -131,17 +131,26 @@ class Pipeline:
 				Number of processes to use for parallel computation (default is 1).
 			gpu: bool
 				Whether to use GPU acceleration (default is False).
+			strict: bool
+				Turn the warnings of the consistency checks (ieda.checks) into errors (default is False).
+			electron_rtol: float
+				Relative tolerance of sum(matrix) = number of electrons (default is 1e-6).
+			qm_member, smatrix_member: str
+				Entry to read when the qm or smatrix .zip holds more than one file.
 		Returns:
 		--------
 			None
 		"""
+		strict = self.__str_to_bool(strict)
+		qm_member = self.__member(qm, qm_member)
+		smatrix_member = self.__member(smatrix, smatrix_member)
 		ied = IEDA()
 		print(f"Path to QM output file: {qm}")
 
 		s = OverlapMatrix()
 		if smatrix != "":
 			print(f"Path to S matrix file: {smatrix}")
-			s.read_from_multiwfn(path=smatrix)
+			s.read_from_multiwfn(path=smatrix, member=smatrix_member)
 		
 		pdb = PDB(path=pdb)
 		molden = None; aux = None; orc = None
@@ -157,7 +166,7 @@ class Pipeline:
 			if not os.path.exists(qm):
 				raise FileNotFoundError(f"MOPAC output file not found at {qm}")		
 
-			aux = AUX(); aux.read_ieda_data(path=qm)
+			aux = AUX(); aux.read_ieda_data(path=qm, member=qm_member)
 
 		elif qm_sof == "molden" or qm_sof == "xTB":
 			print("QM software: Molden or xTB")
@@ -167,7 +176,7 @@ class Pipeline:
 			if not os.path.exists(qm):
 				raise FileNotFoundError(f"Molden file not found at {qm}")
 
-			molden = Molden(); molden.read_file(qm)
+			molden = Molden(); molden.read_file(qm, member=qm_member)
 		
 
 		elif qm_sof.strip() == "orca":
@@ -178,7 +187,7 @@ class Pipeline:
 			if not os.path.exists(qm):
 				raise FileNotFoundError(f"ORCA output file not found at {qm}")
 
-			orc = OrcaOut(); orc.read_file(qm)
+			orc = OrcaOut(); orc.read_file(qm, member=qm_member)
 
 		results = ied.matrix(
 					pdb=pdb,
@@ -190,7 +199,9 @@ class Pipeline:
 					out_format=out_format,
 					gpu=gpu,
 					gpu_id=gpu_id,
-					write=write
+					write=write,
+					strict=strict,
+					electron_rtol=float(electron_rtol)
 					)
 		
 		return results
@@ -219,7 +230,8 @@ class Pipeline:
 
 	def two_sel(self,sel_a:str, sel_b:str,
                     pdb:str, qm_sof:str, qm:str, 
-                    smatrix:str="", gpu:bool=False, gpu_id:int=0) -> float:
+                    smatrix:str="", gpu:bool=False, gpu_id:int=0, strict:bool=False,
+                    qm_member:str="", smatrix_member:str="") -> float:
 		"""Calculates the intermolecular electron density between two selections in a PDB file.
 
 		Paremeters:
@@ -237,10 +249,17 @@ class Pipeline:
 			smatrix: str
 				Path to the overlap matrix file (optional, default is an empty string).
 				If it is not given with a Molden file, S is calculated from the Molden file.
+			strict: bool
+				Turn the warnings of the consistency checks (ieda.checks) into errors (default is False).
+			qm_member, smatrix_member: str
+				Entry to read when the qm or smatrix .zip holds more than one file.
 		Returns:
 		--------
 			float
 		"""
+		strict = self.__str_to_bool(strict)
+		qm_member = self.__member(qm, qm_member)
+		smatrix_member = self.__member(smatrix, smatrix_member)
 		
 		if sel_a == "" or sel_b == "":
 			raise ValueError("Both sel_a and sel_b must be provided.")
@@ -254,7 +273,7 @@ class Pipeline:
 			if not os.path.exists(smatrix):
 				raise FileNotFoundError(f"S matrix file not found at {smatrix}")
 			logging.info(f"Reading S matrix file: {smatrix}")
-			s.read_from_multiwfn(path=smatrix)
+			s.read_from_multiwfn(path=smatrix, member=smatrix_member)
 
 		ied = IEDA()
 		logging.info(f"Reading PDB file: {pdb}")
@@ -274,7 +293,7 @@ class Pipeline:
 
 			logging.info("Reading MOPAC output file...")
 			aux = AUX()
-			aux.read_ieda_data(path=qm)
+			aux.read_ieda_data(path=qm, member=qm_member)
 
 		elif qm_sof.strip() == "molden" or qm_sof == "xTB":
 			logging.info("QM software: Molden or xTB")
@@ -286,7 +305,7 @@ class Pipeline:
 
 			logging.info("Reading Molden file...")
 			molden = Molden()
-			molden.read_file(qm)
+			molden.read_file(qm, member=qm_member)
 		
 		elif qm_sof.strip() == "orca":
 			logging.info("QM software: ORCA")
@@ -298,11 +317,11 @@ class Pipeline:
 
 			logging.info("Reading ORCA output file...")
 			orc = OrcaOut()
-			orc.read_file(qm)
+			orc.read_file(qm, member=qm_member)
 
 		logging.info(f"Calculating intermolecular electron density between selections '{sel_a}' and '{sel_b}' in PDB '{pdb}' using {qm_sof} software.\nRunning...")
 		result = ied.two_sel(sel_a=sel_a, sel_b=sel_b, pdb=__pdb, aux=aux, molden=molden, 
-										   		orca_out=orc, Smatrix=s, gpu=gpu, gpu_id=gpu_id)
+										   		orca_out=orc, Smatrix=s, gpu=gpu, gpu_id=gpu_id, strict=strict)
 		
 		return result
 
@@ -444,7 +463,8 @@ class Pipeline:
 			
 
 	def radial_distribution(self, sel:str, pdb:str, ied:str="", out:str="./IED_radial_distribution.json", selb:str = "all",
-								dis_max:float=20.0, intramol:str="False", pep_bond:str="False", line:bool=False, savefig:bool=True, plot:bool=False, interachain:bool=False
+								dis_max:float=20.0, intramol:str="False", pep_bond:str="False", line:bool=False, savefig:bool=True, plot:bool=False, interachain:bool=False,
+								min_abs_ied:float=1e-5
 								):
 		""" Calculates the radial distribution of intermolecular electron density around a selection of atoms in a PDB file.
 
@@ -464,6 +484,8 @@ class Pipeline:
 				Whether to consider intramolecular interactions (default is "False").
 			pep_bond: str
 				Whether to consider peptide bonds (default is "False").	
+			min_abs_ied: float
+				Pairs with |IED| <= min_abs_ied (electrons) are left out, negative values are kept (default is 1e-5).
 		Returns:
 		--------
 			None
@@ -483,11 +505,21 @@ class Pipeline:
 									line=line,
 									intrachain=interachain,
 									savefig=savefig,
-									plot=plot
+									plot=plot,
+									min_abs_ied=float(min_abs_ied)
 									)
 
 
+	def __member(self, path:str, member) -> str:
+		"""The .zip entry given for path, or None. An entry without its file is an error."""
+		if member and not path:
+			raise ValueError(f"A .zip entry ('{member}') was given without its file.")
+		return str(member) if member else None
+
+
 	def __str_to_bool(self, s):
+		if isinstance(s, (bool, int)) and s in (0, 1):
+			return bool(s)
 		if s.lower() in ['True', 'true', '1', 't', 'y', 'yes']:
 			return True
 		elif s.lower() in ['false', '0', 'f', 'n', 'no']:

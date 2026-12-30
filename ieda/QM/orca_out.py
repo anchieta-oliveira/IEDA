@@ -79,16 +79,30 @@ class OrcaOut:
 		self.total_run_time:str = ""
 	
 
-	def read_file(self, path:str):
+	def read_file(self, path:str, member:str=None):
+		"""
+		Read an ORCA output, or the entry `member` of a .zip with more than one file.
+
+		Only one set of spatial orbitals: unrestricted (UHF/UKS) outputs, marked by
+		"HFTyp .... UHF" or "SPIN UP/DOWN ORBITALS", raise NotImplementedError.
+		ROHF has a single set with occupations 2, 1 and 0 and is read as usual.
+		With several geometries, atom_el and the coordinates are those of the last.
+		"""
 		self.name = path.split("/")[-1].split(".")[-2]
 		# CC outputs need the final basis count. Scan once instead of retaining
 		# the complete output merely to search it in reverse.
 		last_basis_functions_line = None
-		for line in iter_text_file(path):
+		for line in iter_text_file(path, member):
+			if (line.strip() in ("SPIN UP ORBITALS", "SPIN DOWN ORBITALS")
+					or re.search(r"\bHFTyp\b[ .]*\b(UHF|UKS)\b", line)):
+				raise NotImplementedError(
+					f"'{path}' is an unrestricted (UHF/UKS) ORCA calculation ('{line.strip()}'). "
+					"The ORCA reader does not handle separate alpha and beta orbitals."
+				)
 			if 'Basis functions' in line:
 				last_basis_functions_line = line
 
-		lines = iter_text_file(path)
+		lines = iter_text_file(path, member)
 		
 		input_file = False
 		cartesian_coordinates_angstrom = False
@@ -129,6 +143,9 @@ class OrcaOut:
 			# COORDINATES (ANGSTROEM)
 			elif "COORDINATES (ANGSTROEM)" in line:
 				cartesian_coordinates_angstrom = True
+				# One block per geometry: keep the atoms of the last one only.
+				self.atom_el = []
+				self.cartesian_coordinates_angstrom = np.empty((0, 3))
 
 			elif cartesian_coordinates_angstrom:
 				if not "----" in line and not "\n" == line:

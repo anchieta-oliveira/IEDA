@@ -59,7 +59,7 @@ def _number(token: str) -> float:
     return float(token.replace("D", "E").replace("d", "e"))
 
 
-def _parse_molden(path: str) -> tuple:
+def _parse_molden(path: str, member: str = None) -> tuple:
     """Return (shells, n_ao) from the [Atoms] and [GTO] blocks, streaming the file."""
     atoms, shells = {}, []
     block, unit_to_bohr, center = None, None, None
@@ -67,7 +67,7 @@ def _parse_molden(path: str) -> tuple:
     spherical_d = False
     first_mo_indices, first_mo_done = [], False
 
-    with open_text_file(path) as handle:
+    with open_text_file(path, member) as handle:
         lines = iter(handle)
         for line in lines:
             stripped = line.strip()
@@ -235,14 +235,15 @@ def _mirror_upper(s_matrix: np.ndarray, block: int = 512) -> None:
 def overlap_from_molden(
     path: str | os.PathLike,
     coefficients_include_normalization: bool = True,
+    member: str = None,
 ) -> np.ndarray:
     """AO overlap matrix S computed analytically from a Molden file.
 
     Parameters
     ----------
     path : str or path-like
-        Molden file, or a .zip whose first file is a Molden file. s, p and
-        cartesian d shells only; [Atoms] in AU or Angs.
+        Molden file, or a .zip with a Molden file. s, p and cartesian d shells
+        only; [Atoms] in AU or Angs.
     coefficients_include_normalization : bool, default True
         True: the [GTO] contraction coefficients already contain the primitive
         normalisation constant and are used as printed. This is what xtb writes.
@@ -251,6 +252,8 @@ def overlap_from_molden(
         (2a/pi)^(3/4) (4a)^(l/2) / sqrt((2l-1)!!).
         The file does not say which case applies, so it is not guessed. In both
         cases contracted functions are not rescaled: check diag(S) == 1.
+    member : str, optional
+        Entry of the .zip to read, needed when it holds more than one file.
 
     Returns
     -------
@@ -267,7 +270,7 @@ def overlap_from_molden(
         For f, g or sp shells, spherical d, Slater orbitals, unknown units, or
         a first MO whose length differs from the number of AOs.
     """
-    shells, n_ao = _parse_molden(os.fspath(path))
+    shells, n_ao = _parse_molden(os.fspath(path), member)
     groups = _group_shells(shells, coefficients_include_normalization)
     s_matrix = np.zeros((n_ao, n_ao), dtype=np.float64)
 

@@ -63,6 +63,7 @@ class Molden:
 		self.title:str = ""
 		self.name_file:str = ""
 		self.path:str = ""
+		self.member:str = None # ZIP entry that was read, if given
 		self.atoms:list = []
 		self.GTOs:list = []
 		self.MOs:list = []
@@ -72,13 +73,15 @@ class Molden:
 	def set_name(self, name:str) -> None:
 		self.name = name
 	
-	def read_file(self, path:str) -> None:
+	def read_file(self, path:str, member:str=None) -> None:
+		"""Read a Molden file, or the entry `member` of a .zip with more than one file."""
 		self.path = path
+		self.member = member
 		self.name = path.split("/")[-1].split(".")[-2]
 		"""with open(path, "r") as file:
 			molden_text = file.read()"""
 		
-		molden_text = read_file(path)
+		molden_text = read_file(path, member)
 
 		for block in molden_text.split("["):
 			# Ler atomos
@@ -98,6 +101,8 @@ class Molden:
 														float(line_split[4]),
 														float(line_split[5]))
 											))
+					# Atom() guesses atomic_number from the name; keep the number written in the file.
+					self.atoms[-1].file_atomic_number = int(float(line_split[2]))
 				
 			# Ler GTO
 			if "GTO" in block.split("]")[0]:
