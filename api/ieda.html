@@ -851,8 +851,9 @@ of the atoms based on the interaction values. It allows for various filtering op
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>Mulliken IED matrix, 2 sum_m sum_ab C[m,a] C[m,b] S[a,b] over the occupied MOs m and
-the AOs a of atom i and b of atom j. Shape (n_atoms, n_atoms), same for CPU and GPU.
+<dd class="field-even"><p>Mulliken IED matrix, sum_m n_m sum_ab C[m,a] C[m,b] S[a,b] over the MOs m with
+occupation n_m &gt; 1e-8 (both spins) and the AOs a of atom i and b of atom j.
+Shape (n_atoms, n_atoms), same for CPU and GPU.
 float32 for float32 MO coefficients, float64 otherwise. The written file is named
 ‘&lt;path_out&gt;_matrix_IED_mulliken.&lt;out_format&gt;’.</p>
 </dd>
@@ -1177,7 +1178,9 @@ This function sets the values of the dataframe to 0 for all pairs of atoms that 
 <dt class="sig sig-object py" id="ieda.ieda.IEDA.two_sel">
 <span class="sig-name descname"><span class="pre">two_sel</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sel_a</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sel_b</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pdb</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="ieda.MOL.html#ieda.MOL.PDB.PDB" title="ieda.MOL.PDB.PDB"><span class="pre">PDB</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&lt;class</span> <span class="pre">'ieda.MOL.PDB.PDB'&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">aux</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">molden</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">orca_out</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Smatrix</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="ieda.QM.html#ieda.QM.overlap_matrix.OverlapMatrix" title="ieda.QM.overlap_matrix.OverlapMatrix"><span class="pre">OverlapMatrix</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&lt;class</span> <span class="pre">'ieda.QM.overlap_matrix.OverlapMatrix'&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gpu</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gpu_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">float</span></span></span><a class="headerlink" href="#ieda.ieda.IEDA.two_sel" title="Link to this definition"></a></dt>
 <dd><p>Calculate the Mulliken intermolecular electron density (IED) between two atom selections.</p>
-<p>Returns one float, on CPU and GPU.</p>
+<p>sum_i n_i sum_ab C[i,a] C[i,b] S[a,b], with a in the AOs of sel_a, b in the AOs of
+sel_b and n_i the occupation (electrons) of MO i, over every MO with n_i &gt; 1e-8.
+Returns one float, on CPU and GPU.</p>
 </dd></dl>
 
 </dd></dl>
@@ -1549,8 +1552,9 @@ of the atoms based on the interaction values. It allows for various filtering op
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>Mulliken IED matrix, 2 sum_m sum_ab C[m,a] C[m,b] S[a,b] over the occupied MOs m and
-the AOs a of atom i and b of atom j. Shape (n_atoms, n_atoms), same for CPU and GPU.
+<dd class="field-even"><p>Mulliken IED matrix, sum_m n_m sum_ab C[m,a] C[m,b] S[a,b] over the MOs m with
+occupation n_m &gt; 1e-8 (both spins) and the AOs a of atom i and b of atom j.
+Shape (n_atoms, n_atoms), same for CPU and GPU.
 float32 for float32 MO coefficients, float64 otherwise. The written file is named
 ‘&lt;path_out&gt;_matrix_IED_mulliken.&lt;out_format&gt;’.</p>
 </dd>
@@ -1875,7 +1879,9 @@ This function sets the values of the dataframe to 0 for all pairs of atoms that 
 <dt class="sig sig-object py" id="ieda.IEDA.two_sel">
 <span class="sig-name descname"><span class="pre">two_sel</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sel_a</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sel_b</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pdb</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="ieda.MOL.html#ieda.MOL.PDB.PDB" title="ieda.MOL.PDB.PDB"><span class="pre">PDB</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&lt;class</span> <span class="pre">'ieda.MOL.PDB.PDB'&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">aux</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">molden</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">orca_out</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Smatrix</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="ieda.QM.html#ieda.QM.overlap_matrix.OverlapMatrix" title="ieda.QM.overlap_matrix.OverlapMatrix"><span class="pre">OverlapMatrix</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&lt;class</span> <span class="pre">'ieda.QM.overlap_matrix.OverlapMatrix'&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gpu</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gpu_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">float</span></span></span><a class="headerlink" href="#ieda.IEDA.two_sel" title="Link to this definition"></a></dt>
 <dd><p>Calculate the Mulliken intermolecular electron density (IED) between two atom selections.</p>
-<p>Returns one float, on CPU and GPU.</p>
+<p>sum_i n_i sum_ab C[i,a] C[i,b] S[a,b], with a in the AOs of sel_a, b in the AOs of
+sel_b and n_i the occupation (electrons) of MO i, over every MO with n_i &gt; 1e-8.
+Returns one float, on CPU and GPU.</p>
 </dd></dl>
 
 </dd></dl>

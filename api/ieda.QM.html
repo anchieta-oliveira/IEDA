@@ -195,7 +195,10 @@ ao_number_1 mo_coefficient_1</p>
 <span class="sig-name descname"><span class="pre">read_ieda_data</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dtype</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;class</span> <span class="pre">'numpy.float32'&gt;</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ieda.QM.aux.AUX.read_ieda_data" title="Link to this definition"></a></dt>
 <dd><p>Read only the MOPAC data required for an IED matrix.</p>
 <p>The AUX layout writes MO vectors before occupations. A first streaming pass
-finds the occupied-MO count; a second pass fills only those vectors.</p>
+reads the occupations; a second pass fills only the vectors of the MOs with
+occupation &gt; MIN_OCCUPATION, at any position.</p>
+<p>Sets ieda_mo_coefficients, shape (n_mos, n_ao), dtype <cite>dtype</cite>, not weighted,
+and ieda_mo_occupations, shape (n_mos,), float64, in electrons.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -392,7 +395,10 @@ structured arrays, which can be accessed and manipulated using various methods.<
 <span class="sig-name descname"><span class="pre">read_ieda_data</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dtype</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;class</span> <span class="pre">'numpy.float32'&gt;</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#ieda.QM.AUX.read_ieda_data" title="Link to this definition"></a></dt>
 <dd><p>Read only the MOPAC data required for an IED matrix.</p>
 <p>The AUX layout writes MO vectors before occupations. A first streaming pass
-finds the occupied-MO count; a second pass fills only those vectors.</p>
+reads the occupations; a second pass fills only the vectors of the MOs with
+occupation &gt; MIN_OCCUPATION, at any position.</p>
+<p>Sets ieda_mo_coefficients, shape (n_mos, n_ao), dtype <cite>dtype</cite>, not weighted,
+and ieda_mo_occupations, shape (n_mos,), float64, in electrons.</p>
 </dd></dl>
 
 <dl class="py method">
