@@ -417,7 +417,7 @@ class Pipeline:
 			figsize: str
 				Figure size for the heatmap (default is "19 16").
 			cutoff: float
-				Cutoff value for the heatmap (default is 0.5).		
+				Residues with |net IED| > cutoff, in electrons, are plotted (default is 0.5).
 			intramol: bool
 				Whether to consider intramolecular interactions (default is "True").
 			nucleic_bond: bool

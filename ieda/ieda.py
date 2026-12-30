@@ -615,9 +615,12 @@ class IEDA:
         appearance of the plots.
         """
         num_plots = len(dfs)
+        if num_plots == 0:
+            logging.warning("No residue to plot: none is above the cutoff.")
+            return
         nrows = (num_plots - 1) // ncols + 1
         
-        fig, axes = plt.subplots(nrows=nrows, ncols=ncols, figsize=figsize, sharey='row', dpi=dpi, **kwargs)
+        fig, axes = plt.subplots(nrows=nrows, ncols=ncols, figsize=figsize, sharey='row', dpi=dpi, squeeze=False, **kwargs)
         
         for i, (df, residue_name) in enumerate(zip(dfs, residue_names)):
             row = i // ncols
@@ -672,7 +675,8 @@ class IEDA:
         ncols : int, optional
             Number of columns in the grid. Default is 3.
         cutoff : float, optional
-            Cutoff value for residue inclusion. Default is 0.0.
+            Residues with |net IED| > cutoff, in electrons, are plotted. Negative values are kept.
+            Default is 0.0.
         intramol : bool, optional
             Whether to include intramolecular interactions. Default is True.
         pep_bond : bool, optional
@@ -726,9 +730,9 @@ class IEDA:
 
         for res in np.unique(selb.result.data.resinid):
             at_ids_res = np.where(selb.result.data.resinid == res)[0]
-            df_temp = df.iloc[:,at_ids_res]
+            df_temp = df.iloc[:, selb.result.data.inid[at_ids_res]] # at_ids_res are positions in selb, not in df
             df_temp.columns = [f"{serial}:{name}" for serial, name in zip(selb.result.data.serials[at_ids_res], selb.result.data.names[at_ids_res])]
-            if df_temp.values.sum() > cutoff:
+            if abs(df_temp.values.sum()) > cutoff: # The IED is signed
                 dfs.append(df_temp.copy())
                 res_names.append(f"{selb.result.data.resnames[at_ids_res][0]} {selb.result.data.resseq[at_ids_res][0]} {selb.result.data.chainids[at_ids_res][0]}")
 
