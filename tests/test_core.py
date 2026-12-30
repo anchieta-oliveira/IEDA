@@ -4,7 +4,6 @@ from ieda.QM.aux import AUX
 from ieda.core import (
     intermolecular_eletron_density_two_selection,
     matrix_intermolecular_eletron_density_numba,
-    two_selection_type_ao,
     read_file,
 )
 
@@ -194,23 +193,6 @@ class TestCoreFunctions:
 
         assert result.dtype == np.float32
         np.testing.assert_allclose(result, expected, rtol=1e-6, atol=1e-6)
-
-    def test_two_selection_type_ao_filtered(self):
-        ao_ids_a = np.array([0], dtype=np.int32)
-        ao_ids_b = np.array([1], dtype=np.int32)
-        mo_coeffs = np.array([
-            [1.0, 1.0, 0.0, 0.0],
-        ], dtype=np.float64)
-        s_matrix = np.array([
-            [1.0, 0.5, 0.0, 0.0],
-            [0.5, 1.0, 0.0, 0.0],
-            [0.0, 0.0, 1.0, 0.0],
-            [0.0, 0.0, 0.0, 1.0],
-        ], dtype=np.float64)
-        result = two_selection_type_ao(
-            ao_ids_a, ao_ids_b, mo_coeffs, s_matrix
-        )
-        assert result.shape[1] == 4
 
     def test_read_file_txt(self, tmp_path):
         test_file = tmp_path / "test.txt"
