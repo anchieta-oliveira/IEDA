@@ -30,42 +30,52 @@ class OverlapMatrix:
     self.matrix = matrix
 
   def read_from_multiwfn(self, path:str) -> list:
-    text = read_file(path)
-    lines = text.splitlines(True)
+    """Read the overlap matrix printed by Multiwfn (plain text or .zip).
 
-    cols = {}
+    The file holds blocks of columns: a header line with the 1-based column
+    indices, then lines with a row index followed by the values of those columns.
+    Either triangle may be listed. Reading stops at the first other text after
+    the matrix.
+
+    Returns self.matrix: the full symmetric (n_ao, n_ao) matrix as a list of
+    lists of floats (dimensionless), in the AO order of the file.
+    self.lower_half_triangle[i] holds matrix[i][i:] and self.liner the values in
+    file order.
+
+    Raises ValueError if no matrix is found or any element of it is missing.
+    """
+    text = read_file(path)
+
+    cols = []
+    rows_idx, cols_idx = [], []
     matrix_lin = []
-    init_col = 0
-    for line in lines:
+    for line in text.splitlines():
       line_split = line.split()
       if not line_split:
         continue
-      if "*" in line:
-         pass
-      elif " \n" == line:
-        break
-      elif len(line_split) == 1 and line[0] == " ":
-        init_col = int(line_split[0])
-        cols[init_col] = []
-      else:
-        for v in line_split[1:]:
-          cols[init_col].append(float(v))
+      if all(v.isdigit() for v in line_split):
+        cols = [int(v) - 1 for v in line_split]
+      elif cols and line_split[0].isdigit() and 1 < len(line_split) <= len(cols) + 1:
+        row = int(line_split[0]) - 1
+        for col, v in zip(cols, line_split[1:]):
+          rows_idx.append(row)
+          cols_idx.append(col)
           matrix_lin.append(float(v))
+      elif matrix_lin:
+        break
 
-    n = max(cols.keys()) if cols else 0
-    lower = [[] for _ in range(n)]
-    for col, values in cols.items():
-      for row_idx, val in enumerate(values):
-        lower[row_idx].append(val)
+    if not matrix_lin:
+      raise ValueError(f"No overlap matrix found in '{path}'.")
 
-    self.matrix = [[0.0] * n for _ in range(n)]
-    for i in range(n):
-      for j, val in enumerate(lower[i]):
-        self.matrix[i][i + j] = val
-        if i + j != i:
-          self.matrix[i + j][i] = val
+    n = max(max(rows_idx), max(cols_idx)) + 1
+    matrix = [[None] * n for _ in range(n)]
+    for row, col, value in zip(rows_idx, cols_idx, matrix_lin):
+      matrix[row][col] = matrix[col][row] = value
+    if any(None in row for row in matrix):
+      raise ValueError(f"Overlap matrix in '{path}' is incomplete.")
 
-    self.lower_half_triangle = lower
+    self.matrix = matrix
+    self.lower_half_triangle = [row[i:] for i, row in enumerate(matrix)]
     self.liner = matrix_lin
     return self.matrix 
 
