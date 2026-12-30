@@ -43,11 +43,31 @@ For a general case, two molecules can be represented as a set of electrons assoc
 
 .. math::
 
-    \mathrm{IED}_{AB}^{\mathrm{M}} = 2 \sum_{i}^{\mathrm{MO}_{\mathrm{occ}}} \sum_{r \in A} \sum_{s \in B} c_{ri}\,c_{si}\,S_{rs}.
+    \mathrm{IED}_{AB}^{\mathrm{M}} = \sum_{i}^{\mathrm{MO}} n_{i} \sum_{r \in A} \sum_{s \in B} c_{ri}\,c_{si}\,S_{rs}.
 
-where the summation runs over all occupied molecular orbitals (:math:`\mathrm{MO}_{\mathrm{occ}}`). For each occupied molecular orbital, the intermolecular electron density is obtained from the product 
-of the coefficients of atomic orbital :math:`r` belonging to molecule :math:`A` and atomic orbital :math:`s` belonging to molecule :math:`B`, weighted by the corresponding overlap integral :math:`S_{rs}`. 
-The prefactor of 2 accounts for doubly occupied molecular orbitals.
+where :math:`n_{i}` is the occupation (number of electrons) of molecular orbital :math:`i` and the summation runs over every
+molecular orbital with :math:`n_{i} > 10^{-8}`, of both spins, whatever its position in the list. For each molecular orbital,
+the intermolecular electron density is obtained from the product of the coefficients of atomic orbital :math:`r` belonging to
+molecule :math:`A` and atomic orbital :math:`s` belonging to molecule :math:`B`, weighted by the corresponding overlap integral
+:math:`S_{rs}`. The occupation is 2 for a doubly occupied orbital, 1 for a spin orbital or a singly occupied orbital, and may be
+fractional (electronic temperature).
+
+The sum runs over :math:`r \in A` and :math:`s \in B` only. For a closed shell (:math:`n_{i} = 2`) the value is therefore **half**
+of the usual Mulliken overlap population between A and B, which also counts the pairs :math:`r \in B`, :math:`s \in A`.
+Summed over all pairs of atoms, :math:`\mathrm{IED}` gives the number of electrons, :math:`\sum_{i} n_{i}`.
+The IED is a signed quantity: negative values are kept.
+
+Consistency checks
+------------------
+
+The calculation stops if the PDB and the quantum chemistry output have a different number of atoms or a different element at any
+position, if no orbital is occupied, if a ``.zip`` holds several files and none is indicated, or if :math:`\mathrm{diag}(S) \neq 1`.
+It warns, and stops with ``strict=True``, on fractional occupations, if the sum of the matrix over all atoms differs from
+:math:`\sum_{i} n_{i}` (relative tolerance :math:`10^{-6}`), if :math:`c_{i}^{T} S c_{i} \neq 1` (tolerance :math:`10^{-5}`,
+sample of occupied orbitals), and if the elements or the occupations needed by a check are missing. A check that does not apply
+(the sum over all atoms when only two selections are computed) is logged as not checked and never stops the run.
+Each check is written to the log as ``IEDA check [...]``.
+The MOPAC and ORCA readers reject unrestricted (UHF) calculations.
 
 References
 ----------

@@ -58,6 +58,7 @@
 <li class="toctree-l2"><a class="reference internal" href="#purpose">Purpose</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#applications">Applications</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#theory">Theory</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#consistency-checks">Consistency checks</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#references">References</a></li>
 </ul>
 </li>
@@ -125,10 +126,28 @@ especially in non-covalent interactions such as:</p>
 <p>Here, these functions have been rearranged to investigate intermolecular interactions by electronic density between non-covalently bonded molecules and the correlation between them.</p>
 <p>For a general case, two molecules can be represented as a set of electrons associated with the molecules A and B, where the Intermolecular Electronic Density (IED) can be quantified with the Mulliken overlap populations of the electrons set A in B, as:</p>
 <div class="math notranslate nohighlight">
-\[\mathrm{IED}_{AB}^{\mathrm{M}} = 2 \sum_{i}^{\mathrm{MO}_{\mathrm{occ}}} \sum_{r \in A} \sum_{s \in B} c_{ri}\,c_{si}\,S_{rs}.\]</div>
-<p>where the summation runs over all occupied molecular orbitals (<span class="math notranslate nohighlight">\(\mathrm{MO}_{\mathrm{occ}}\)</span>). For each occupied molecular orbital, the intermolecular electron density is obtained from the product
-of the coefficients of atomic orbital <span class="math notranslate nohighlight">\(r\)</span> belonging to molecule <span class="math notranslate nohighlight">\(A\)</span> and atomic orbital <span class="math notranslate nohighlight">\(s\)</span> belonging to molecule <span class="math notranslate nohighlight">\(B\)</span>, weighted by the corresponding overlap integral <span class="math notranslate nohighlight">\(S_{rs}\)</span>.
-The prefactor of 2 accounts for doubly occupied molecular orbitals.</p>
+\[\mathrm{IED}_{AB}^{\mathrm{M}} = \sum_{i}^{\mathrm{MO}} n_{i} \sum_{r \in A} \sum_{s \in B} c_{ri}\,c_{si}\,S_{rs}.\]</div>
+<p>where <span class="math notranslate nohighlight">\(n_{i}\)</span> is the occupation (number of electrons) of molecular orbital <span class="math notranslate nohighlight">\(i\)</span> and the summation runs over every
+molecular orbital with <span class="math notranslate nohighlight">\(n_{i} &gt; 10^{-8}\)</span>, of both spins, whatever its position in the list. For each molecular orbital,
+the intermolecular electron density is obtained from the product of the coefficients of atomic orbital <span class="math notranslate nohighlight">\(r\)</span> belonging to
+molecule <span class="math notranslate nohighlight">\(A\)</span> and atomic orbital <span class="math notranslate nohighlight">\(s\)</span> belonging to molecule <span class="math notranslate nohighlight">\(B\)</span>, weighted by the corresponding overlap integral
+<span class="math notranslate nohighlight">\(S_{rs}\)</span>. The occupation is 2 for a doubly occupied orbital, 1 for a spin orbital or a singly occupied orbital, and may be
+fractional (electronic temperature).</p>
+<p>The sum runs over <span class="math notranslate nohighlight">\(r \in A\)</span> and <span class="math notranslate nohighlight">\(s \in B\)</span> only. For a closed shell (<span class="math notranslate nohighlight">\(n_{i} = 2\)</span>) the value is therefore <strong>half</strong>
+of the usual Mulliken overlap population between A and B, which also counts the pairs <span class="math notranslate nohighlight">\(r \in B\)</span>, <span class="math notranslate nohighlight">\(s \in A\)</span>.
+Summed over all pairs of atoms, <span class="math notranslate nohighlight">\(\mathrm{IED}\)</span> gives the number of electrons, <span class="math notranslate nohighlight">\(\sum_{i} n_{i}\)</span>.
+The IED is a signed quantity: negative values are kept.</p>
+</section>
+<section id="consistency-checks">
+<h2>Consistency checks<a class="headerlink" href="#consistency-checks" title="Link to this heading"></a></h2>
+<p>The calculation stops if the PDB and the quantum chemistry output have a different number of atoms or a different element at any
+position, if no orbital is occupied, if a <code class="docutils literal notranslate"><span class="pre">.zip</span></code> holds several files and none is indicated, or if <span class="math notranslate nohighlight">\(\mathrm{diag}(S) \neq 1\)</span>.
+It warns, and stops with <code class="docutils literal notranslate"><span class="pre">strict=True</span></code>, on fractional occupations, if the sum of the matrix over all atoms differs from
+<span class="math notranslate nohighlight">\(\sum_{i} n_{i}\)</span> (relative tolerance <span class="math notranslate nohighlight">\(10^{-6}\)</span>), if <span class="math notranslate nohighlight">\(c_{i}^{T} S c_{i} \neq 1\)</span> (tolerance <span class="math notranslate nohighlight">\(10^{-5}\)</span>,
+sample of occupied orbitals), and if the elements or the occupations needed by a check are missing. A check that does not apply
+(the sum over all atoms when only two selections are computed) is logged as not checked and never stops the run.
+Each check is written to the log as <code class="docutils literal notranslate"><span class="pre">IEDA</span> <span class="pre">check</span> <span class="pre">[...]</span></code>.
+The MOPAC and ORCA readers reject unrestricted (UHF) calculations.</p>
 </section>
 <section id="references">
 <h2>References<a class="headerlink" href="#references" title="Link to this heading"></a></h2>
